@@ -7,7 +7,7 @@ through TestFlight; also builds for the Mac.
 | --- | --- |
 | Trips | Plan a trip day by day — itinerary, flights, bookings and door codes — with a map, the forecast, and a PDF itinerary to share; undecided ideas wait off the calendar, ranked by how far they are from you or a day's plan; Review Plan flags overlaps, tight walks, busy days and rain on outdoor plans with one-tap fixes, and on Apple Intelligence devices writes a short review and suggests real nearby places, on the device; Split shares the trip's costs with the people it's shared with (and anyone without the app) — equally, by amount, shares or percent, in any currency — and Settle Up suggests a short list of payments to square up |
 | Explore | Keep guides of places to eat, see and do in an area, mark them tried and rated, and see how far away they are |
-| Gym | Log workouts as weight × reps, save routines, track per-exercise progress |
+| Gym | Log workouts set by set, weight × reps, with last time's figures beside each set and one tap to repeat them; save routines, correct a finished workout, track per-exercise progress |
 | TV | Track shows, episodes and films, with a catch-up backlog and an upcoming-episode schedule, and keep watch lists with someone — share a list and either of you can add to it, tick things off as watched together, or copy a title into your own library |
 | Fuel | Log fill-ups per vehicle, track MPG and cost, import a Fuelly CSV export |
 | Orders | Track FedEx, UPS and USPS deliveries, with an in-app browser for the ones that can't be read automatically |
@@ -318,6 +318,7 @@ All debug-only, and inert unless passed (Product → Scheme → Edit Scheme → 
 | `-InMemoryStores YES` | The whole app on empty in-memory stores with no iCloud — for looking at an unsigned Mac build; add a seeder to fill it |
 | `-TVSeedShows YES` | Adds sample shows, looked up on TMDB (needs a key; does nothing if any show exists) |
 | `-TVEpisodeAlertProbe YES` | With `-InMemoryStores YES` (add `-TVSeedShows YES` to fill it): one refresh from TMDB that ignores the 12-hour wait (none without a key), then prints TV's new-episode alert plan and what's pending with the system; add `-TVEpisodeAlertProbeQuit YES` to quit after |
+| `-GymSeed YES` | Adds a Push Day routine and three finished workouts over the last two weeks, one with two sets left blank (does nothing if any workout exists) |
 | `-FuelSeedCSV YES` | Imports a sample Fuelly export |
 | `-ParcelSeed YES` | Adds sample orders |
 | `-TripSeed YES` | Adds four trips, one under way today with six ideas for Nearby (does nothing if any trip exists) |

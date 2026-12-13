@@ -117,26 +117,11 @@ struct WorkoutsListView: View {
     }
 
     private func startEmptyWorkout() {
-        let session = WorkoutSession(name: "Workout")
-        modelContext.insert(session)
-        activeSession = session
+        activeSession = WorkoutSession.startEmpty(in: modelContext)
     }
 
     private func startSession(from routine: Routine) {
-        let session = WorkoutSession(name: routine.name, routine: routine)
-        modelContext.insert(session)
-
-        var order = 0
-        for routineExercise in routine.orderedExercises {
-            for _ in 0..<routineExercise.targetSetCount {
-                let set = WorkoutSet(weight: 0, reps: 0, order: order)
-                set.exercise = routineExercise.exercise
-                set.session = session
-                modelContext.insert(set)
-                order += 1
-            }
-        }
-        activeSession = session
+        activeSession = WorkoutSession.start(from: routine, in: modelContext)
     }
 
     private func deleteRoutines(at offsets: IndexSet) {

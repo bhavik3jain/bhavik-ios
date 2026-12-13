@@ -21,6 +21,9 @@ struct GymRootView: View {
         .tint(GymTrackerModule.accent.color)
         .task {
             ExerciseSeed.seedIfNeeded(context: modelContext)
+            #if DEBUG
+            if GymDebugSeed.isRequested { GymDebugSeed.run(context: modelContext) }
+            #endif
         }
     }
 }
