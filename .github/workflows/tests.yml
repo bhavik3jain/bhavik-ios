@@ -75,7 +75,7 @@ jobs:
           echo "arch=$(uname -m)" >> "$GITHUB_OUTPUT"
 
       - name: Test every package and build the app
-        # One scheme (AllPackageTests in project.yml) for all nine packages, so
+        # One scheme (AllPackageTests in project.yml) for all ten packages, so
         # Core is compiled once and the suites run side by side. Nine separate
         # `xcodebuild test` runs took 29 minutes on this runner, nearly all of it
         # rebuilding the same dependencies. The scheme's build target is the app

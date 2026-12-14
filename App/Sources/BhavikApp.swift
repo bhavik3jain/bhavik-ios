@@ -6,6 +6,7 @@ import FuelTracker
 import GymTracker
 import ParcelTracker
 import PointsTracker
+import RecipeTracker
 import SwiftData
 import SwiftUI
 import TripTracker
@@ -67,6 +68,11 @@ struct BhavikApp: App {
     /// `\.tvListManagedObjectContext` key, the same reason `pointsContainer`
     /// needed one.
     let tvListContainer: NSPersistentCloudKitContainer
+    /// Recipes' own Core Data store — built on `CloudSharedStore` from the
+    /// start, like Points, so a cookbook can be shared via CKShare. Threaded
+    /// to `HomeView` via its own `\.recipesManagedObjectContext` key, the
+    /// same reason `pointsContainer` needed one.
+    let recipesContainer: NSPersistentCloudKitContainer
     /// Every store's CloudKit mirroring, and the "refresh from iCloud" that
     /// pull-to-refresh, Settings and the Mac's ⌘R all go through. Built before
     /// any container so it hears each store's launch import. See
@@ -139,6 +145,12 @@ struct BhavikApp: App {
                 tvListContainer = CloudSharedStore.makeContainer(
                     name: "TVListStore",
                     model: TVListModel.make(),
+                    containerID: Self.cloudContainerID,
+                    inMemory: true
+                )
+                recipesContainer = CloudSharedStore.makeContainer(
+                    name: "RecipeStore",
+                    model: RecipeModel.make(),
                     containerID: Self.cloudContainerID,
                     inMemory: true
                 )
@@ -266,7 +278,19 @@ struct BhavikApp: App {
             // — see TVListModel.swift).
             ShareAcceptRouter.shared.register(recordTypePrefix: "CD_SharedWatchList", container: tvListContainer)
 
-            for container in [tripContainer, fuelContainer, exploreContainer, pointsContainer, financeContainer, tvListContainer] {
+            recipesContainer = CloudSharedStore.makeContainer(
+                name: "RecipeStore",
+                model: RecipeModel.make(),
+                containerID: Self.cloudContainerID
+            )
+            // "CD_SharedCookbook" — same "CD_" + entity name convention, for
+            // Recipes' CKShare root (the cookbook, so every recipe, way and
+            // cook under it shares with it — see RecipeModel.swift).
+            ShareAcceptRouter.shared.register(recordTypePrefix: "CD_SharedCookbook", container: recipesContainer)
+
+            for container in [
+                tripContainer, fuelContainer, exploreContainer, pointsContainer, financeContainer, tvListContainer, recipesContainer,
+            ] {
                 syncMonitor.track(container)
             }
             #if DEBUG
@@ -281,7 +305,8 @@ struct BhavikApp: App {
                 explore: exploreContainer,
                 points: pointsContainer,
                 finance: financeContainer,
-                tvLists: tvListContainer
+                tvLists: tvListContainer,
+                recipes: recipesContainer
             )
             // TV's new-episode alerts, and on iOS their background refresh,
             // which must be registered before launch finishes.
@@ -307,7 +332,8 @@ struct BhavikApp: App {
         explore: NSPersistentCloudKitContainer,
         points: NSPersistentCloudKitContainer,
         finance: NSPersistentCloudKitContainer,
-        tvLists: NSPersistentCloudKitContainer
+        tvLists: NSPersistentCloudKitContainer,
+        recipes: NSPersistentCloudKitContainer
     ) {
         SharedChangeNotifications.install()
         let notifiers: [(NSPersistentCloudKitContainer, SelectedModule, String, SharedChangeDescriber)] = [
@@ -317,6 +343,7 @@ struct BhavikApp: App {
             (points, .points, "SharedPointsHousehold", PointsTrackerModule.describeSharedChange),
             (finance, .finance, "SharedFinanceHousehold", FinanceTrackerModule.describeSharedChange),
             (tvLists, .tv, "SharedWatchList", TVTrackerModule.describeSharedChange),
+            (recipes, .recipes, "SharedCookbook", RecipeTrackerModule.describeSharedChange),
         ]
         for (container, module, _, describe) in notifiers {
             SharedChangeNotifier.start(
@@ -514,6 +541,11 @@ private extension Scene {
             // TV's watch lists — same reasoning as Points' two keys above.
             .environment(\.tvListManagedObjectContext, app.tvListContainer.viewContext)
             .environment(\.tvListPersistentContainer, app.tvListContainer)
+            // Recipes' own key — same reasoning as Fuel's.
+            .environment(\.recipesManagedObjectContext, app.recipesContainer.viewContext)
+            // The container itself (not just its context) — Share with Partner
+            // and the "Shared" badge need it, same as Points' above.
+            .environment(\.recipesPersistentContainer, app.recipesContainer)
             .environment(app.syncMonitor)
     }
 }

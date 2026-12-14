@@ -6,6 +6,7 @@ import FuelTracker
 import GymTracker
 import ParcelTracker
 import PointsTracker
+import RecipeTracker
 import SwiftData
 import SwiftUI
 import TripTracker
@@ -105,6 +106,17 @@ struct HomeView: View {
     // tvListContainer. Only handed on to TV, which reads its own lists.
     @Environment(\.tvListManagedObjectContext) private var tvListContext
     @Environment(\.tvListPersistentContainer) private var tvListPersistentContainer
+    // Recipes is Core Data too — see BhavikApp.init()'s recipesContainer and
+    // its own `\.recipesManagedObjectContext` key, the same reasoning as
+    // Points' `pointsContext`/`pointsAccountFetch` above.
+    @Environment(\.recipesManagedObjectContext) private var recipesContext
+    // The container itself, for Recipes' Share with Partner and its "Shared"
+    // badge — same reasoning as `fuelPersistentContainer` above.
+    @Environment(\.recipesPersistentContainer) private var recipesPersistentContainer
+    @StateObject private var recipeFetch = ManagedObjectFetch<SharedRecipe>(
+        SharedRecipe.fetchRequest(sortDescriptors: [NSSortDescriptor(keyPath: \SharedRecipe.createdAt, ascending: false)])
+    )
+    private var recipes: [SharedRecipe] { recipeFetch.results }
     /// Written by a Fuel peek's "Open My X3" so the module opens on that car.
     @AppStorage(FuelTrackerModule.selectedVehicleDefaultsKey) private var selectedVehicleName = ""
     /// The Finance peek's Add Transaction: the editor over the hub, without
@@ -158,6 +170,11 @@ struct HomeView: View {
             guard let financeContext else { return }
             financeMonthFetch.start(context: financeContext)
         }
+        // Starts (or restarts) the Recipes fetch, same reasoning again.
+        .task(id: recipesContext) {
+            guard let recipesContext else { return }
+            recipeFetch.start(context: recipesContext)
+        }
         .showsShareAcceptOutcome()
         .sheet(isPresented: $isAddingFinanceTransaction) {
             if let financeContext, let financePersistentContainer {
@@ -200,7 +217,7 @@ struct HomeView: View {
             }
             // Every store at once, not `.refreshesFromCloud()`: this list's
             // `\.managedObjectContext` is Trips' alone, and the hub's counts come
-            // from all eight trackers.
+            // from all nine trackers.
             .refreshable { await syncMonitor?.refresh() }
             .navigationTitle("Trackers")
             .toolbar {
@@ -379,6 +396,7 @@ struct HomeView: View {
         // A list and its titles are pushed screens: without this they'd
         // fetch watch lists from Trips' store.
         case .tv: tvListContext ?? tripContext
+        case .recipes: recipesContext ?? tripContext
         default: tripContext
         }
     }
@@ -443,6 +461,7 @@ struct HomeView: View {
         case .parcels:
             let onTheWay = parcels.count { !$0.status.isSettled }
             return onTheWay > 0 ? String(onTheWay) : nil
+        case .recipes: return recipes.isEmpty ? nil : String(recipes.count)
         case .gym, .points: return nil
         }
     }
@@ -474,6 +493,7 @@ struct HomeView: View {
         case .tv: TVTrackerModule.overviewCard(shows: shows, episodes: episodes, asOf: now, open: open)
         case .parcels: ParcelTrackerModule.overviewCard(parcels: parcels, open: open)
         case .points: PointsTrackerModule.overviewCard(accounts: pointsAccounts, asOf: now, open: open)
+        case .recipes: RecipeTrackerModule.overviewCard(recipes: recipes, asOf: now, open: open)
         }
     }
 
@@ -541,6 +561,12 @@ struct HomeView: View {
             // before any view (this one included) exists.
             FinanceTrackerModule.rootView(context: financeContext!, container: financePersistentContainer!, section: section)
                 .environment(\.financeNumbersExporter, .forThisPlatform)
+        case .recipes:
+            // Always set by the time a module can be opened — BhavikApp's
+            // WindowGroup sets `\.recipesManagedObjectContext` and
+            // `\.recipesPersistentContainer` unconditionally in `.init()`,
+            // before any view (this one included) exists.
+            RecipeTrackerModule.rootView(context: recipesContext!, container: recipesPersistentContainer!, section: section)
         }
     }
 
@@ -555,6 +581,7 @@ struct HomeView: View {
         case .fuel: fuelDetail
         case .points: PointsTrackerModule.homeDetail(accounts: pointsAccounts)
         case .finance: FinanceTrackerModule.homeDetail(months: financeMonths, container: financePersistentContainer)
+        case .recipes: RecipeTrackerModule.homeDetail(recipes: recipes)
         }
     }
 
@@ -569,6 +596,7 @@ struct HomeView: View {
         case .fuel: FuelTrackerModule.homePeek(vehicles: vehicles)
         case .points: PointsTrackerModule.homePeek(accounts: pointsAccounts)
         case .finance: FinanceTrackerModule.homePeek(months: financeMonths, container: financePersistentContainer)
+        case .recipes: RecipeTrackerModule.homePeek(recipes: recipes)
         }
     }
 
@@ -646,6 +674,9 @@ enum SelectedModule: String, Identifiable, Hashable, CaseIterable {
     case points
     // Last for the same reason.
     case finance
+    // And again. The raw value is also `RecipeAlerts.moduleID`, which a
+    // tapped cooking timer opens by.
+    case recipes
     var id: String { rawValue }
 
     /// Name and color, for the hub, the sidebar, Settings and the Trackers menu.
@@ -659,6 +690,7 @@ enum SelectedModule: String, Identifiable, Hashable, CaseIterable {
         case .fuel: FuelTrackerModule.accent
         case .points: PointsTrackerModule.accent
         case .finance: FinanceTrackerModule.accent
+        case .recipes: RecipeTrackerModule.accent
         }
     }
 
@@ -672,6 +704,7 @@ enum SelectedModule: String, Identifiable, Hashable, CaseIterable {
         case .fuel: FuelTrackerModule.symbolName
         case .points: PointsTrackerModule.symbolName
         case .finance: FinanceTrackerModule.symbolName
+        case .recipes: RecipeTrackerModule.symbolName
         }
     }
 
@@ -687,6 +720,7 @@ enum SelectedModule: String, Identifiable, Hashable, CaseIterable {
         case .fuel: FuelTrackerModule.sections
         case .points: PointsTrackerModule.sections
         case .finance: FinanceTrackerModule.sections
+        case .recipes: RecipeTrackerModule.sections
         }
     }
 

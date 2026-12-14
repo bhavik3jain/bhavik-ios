@@ -6,6 +6,7 @@ import FuelTracker
 import GymTracker
 import ParcelTracker
 import PointsTracker
+import RecipeTracker
 import SwiftData
 import SwiftUI
 import TripTracker
@@ -64,6 +65,12 @@ struct AppSettingsView: View {
     @StateObject private var financeAccountFetch = ManagedObjectFetch<SharedFinanceAccount>(SharedFinanceAccount.fetchRequest())
     private var financeOwners: [SharedFinanceOwner] { financeOwnerFetch.results }
     private var financeAccounts: [SharedFinanceAccount] { financeAccountFetch.results }
+    // Recipes is Core Data too — same reasoning as Points' fetches above.
+    @Environment(\.recipesManagedObjectContext) private var recipesContext
+    @StateObject private var recipeFetch = ManagedObjectFetch<SharedRecipe>(SharedRecipe.fetchRequest())
+    @StateObject private var recipeCookFetch = ManagedObjectFetch<SharedRecipeCook>(SharedRecipeCook.fetchRequest())
+    private var recipes: [SharedRecipe] { recipeFetch.results }
+    private var recipeCooks: [SharedRecipeCook] { recipeCookFetch.results }
 
     var body: some View {
         Form {
@@ -189,6 +196,11 @@ struct AppSettingsView: View {
             financeOwnerFetch.start(context: financeContext)
             financeAccountFetch.start(context: financeContext)
         }
+        .task(id: recipesContext) {
+            guard let recipesContext else { return }
+            recipeFetch.start(context: recipesContext)
+            recipeCookFetch.start(context: recipesContext)
+        }
     }
 
     /// "Whose, by default" in Finance reports: each name once, in order.
@@ -207,6 +219,7 @@ struct AppSettingsView: View {
         case .fuel: "\(counted(vehicles.count, "vehicle")), \(counted(fuelEntries.count, "entry", plural: "entries"))"
         case .points: "\(counted(pointsOwners.count, "person", plural: "people")), \(counted(pointsAccounts.count, "account"))"
         case .finance: "\(counted(financeOwners.count, "person", plural: "people")), \(counted(financeAccounts.count, "account"))"
+        case .recipes: "\(counted(recipes.count, "recipe")), cooked \(counted(recipeCooks.count, "time"))"
         }
     }
 }

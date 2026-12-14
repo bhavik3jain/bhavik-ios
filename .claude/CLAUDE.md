@@ -1,7 +1,7 @@
 # CLAUDE.md
 
-Multitrack — a personal iOS/macOS app, eight tracker modules (Trips, Explore, Gym, TV, Orders, Fuel, Points,
-Finance)
+Multitrack — a personal iOS/macOS app, nine tracker modules (Trips, Explore, Gym, TV, Orders, Fuel, Points,
+Finance, Recipes)
 behind one home screen. SwiftUI + SwiftData + CloudKit, live on TestFlight. `README.md` has what it does, the layout,
 credentials, the CloudKit Console ritual and how to run tests — read it rather than asking here. This
 file is only the things that will cost you an hour if you don't know them.
@@ -9,7 +9,7 @@ file is only the things that will cost you an hour if you don't know them.
 Repo slug `bhavik3jain/bhavik-ios`. Needs the iOS 26 SDK to compile at all (Xcode 26 or newer; all three workflows
 run on GitHub's `xcode-27` image, pinned to Xcode 27.1 — the first SDK with the iPhone Duo's layout — not the
 newest installed (a 27.2 release candidate; the image once carried a 27.2 beta, which App Store Connect rejects). On the open Duo
-(regular width) the iOS hub is `HubDashboard`, the Mac Overview's cards; folded it's the list. Core depends on nothing, the eight trackers depend only on Core,
+(regular width) the iOS hub is `HubDashboard`, the Mac Overview's cards; folded it's the list. Core depends on nothing, the nine trackers depend only on Core,
 no feature package imports another, zero remote dependencies — keep it that way. Each module's
 namespace is a `<Module>TrackerModule` caseless enum (`models`, `accent`, `symbolName`, `sections`,
 `rootView()`).
@@ -136,9 +136,9 @@ models, and that launch opens an in-memory container instead of the real store. 
 any of this. (It replaced a seed-then-purge seeder whose comment claimed SwiftData had no bridge to
 Core Data — it has had one since iOS 17.)
 
-The same launch also initializes the six hand-built Core Data models (`TripModel`, `FuelModel`,
-`GuideModel`, `PointsModel`, `FinanceModel`, `TVListModel` — Trips, Fuel and Explore moved off SwiftData for CloudKit sharing;
-Points and Finance were born on Core Data; TV keeps its library in SwiftData but its shared watch lists in `TVListStore`). Adding an entity
+The same launch also initializes the seven hand-built Core Data models (`TripModel`, `FuelModel`,
+`GuideModel`, `PointsModel`, `FinanceModel`, `RecipeModel`, `TVListModel` — Trips, Fuel and Explore moved off SwiftData for CloudKit sharing;
+Points, Finance and Recipes were born on Core Data; TV keeps its library in SwiftData but its shared watch lists in `TVListStore`). Adding an entity
 or attribute to one of those needs the same ritual. Production never creates record types on its
 own, only Development does: before the Core Data models were added here, TestFlight builds saved
 those modules' data locally and never exported any of it to iCloud. That includes CloudKit's own
@@ -226,7 +226,7 @@ hub list + `fullScreenCover`; macOS gets a `NavigationSplitView` whose sidebar i
 visible trackers, with the selected one's sections (only when it has more than one) or Trips' trips
 + "Past trips" nested under it, and an iCloud footer with Refresh. It lands on the Overview — one
 `overviewCard(…)` per module, fed from `HomeView`'s queries like the peeks. Settings is its own
-scene (⌘,). A `⌘0`–`⌘9` Trackers menu reaches the key window's `HomeView` selection through
+scene (⌘,). A `⌘0`–`⌘9` Trackers menu (full at nine trackers: a tenth gets no key) reaches the key window's `HomeView` selection through
 `.focusedSceneValue(\.trackerSelection, …)` / `@FocusedBinding` (a Scene's `.commands` sits outside
 the `WindowGroup`; the notification it used before switched every open window). The Mac never shows a
 module's Home tab. Don't move this into Core — it's the two platforms genuinely wanting different
@@ -276,7 +276,7 @@ Debug launch arguments, all `#if DEBUG`: `-InitializeCloudKitSchema YES`, `-InMe
 (the whole app on in-memory stores, no CloudKit — see *Working on this Mac* below), plus
 the module seeders that are the only way to get a simulator into a state worth looking at —
 `-TVSeedShows` (no-ops if any `Show` exists; with no TMDB key it makes one offline "Sample Show"), `-FuelSeedCSV`, `-ParcelSeed`,
-`-TripSeed`, `-ExploreSeed`, `-PointsSeed`, `-FinanceSeed`, `-TVListSeed` (each no-ops once its store has a record).
+`-TripSeed`, `-ExploreSeed`, `-PointsSeed`, `-FinanceSeed`, `-RecipeSeed`, `-TVListSeed` (each no-ops once its store has a record).
 (The Points seed, like the others behind `CloudKitImportGate`, waits up to 60 s on a simulator.) Seeders run from the module
 root view's `.task`, so nothing happens until the module is opened. `-WeatherStub YES` injects
 `StubWeatherProvider` at the app root — the only way to see weather on a simulator today. `-CloudSyncRefreshAfter <seconds>` runs one Refresh from iCloud after launch and prints its outcome.
@@ -550,8 +550,9 @@ answer becomes "I can only answer from this report's figures." plus the nearest 
 `TVEpisodeRefresher`). Before it, episode lists were fetched only when a show was added, so nothing new ever arrived.
 
 - **Local notifications share iOS's 64 pending per app**, and it drops the furthest silently: Finance's month
-  reminder holds 12, TV at most 40 (`maximumAlerts`). Anything new that schedules ahead has to fit beside them, and a
-  reschedule removes only its own prefix (`tv.newEpisode.`, `finance.monthStart.`).
+  reminder holds 12, TV at most 40 (`maximumAlerts`), Recipes at most 8 (`RecipeAlertPlanner.maximumPending`). Anything
+  new that schedules ahead has to fit beside them, and a reschedule removes only its own prefix (`tv.newEpisode.`,
+  `finance.monthStart.`, `recipes.timer.`, `recipes.nightBefore.`).
 - A reminder carries `SharedChangeNotifications.reminderUserInfoKey`: Core's delegate still routes its tap (module
   `tv`, destination `tv.upnext`, which `EpisodeAlertsRoot` turns into the Up Next tab) and holds it back while TV is on
   screen, but never logs it in `SharedChangeActivityLog`, which Notification Status reads as the shared-change pipeline.
@@ -578,6 +579,33 @@ answer becomes "I can only answer from this report's figures." plus the nearest 
   at its own discretion (never after a force-quit or in Low Power Mode), and refuses the request on a simulator; on a
   device, pausing in the debugger and running `e -l objc -- (void)[[BGTaskScheduler sharedScheduler]
   _simulateLaunchForTaskWithIdentifier:@"com.bhavikjain.trackers.tv-refresh"]` launches it.
+
+## Recipes: the note is the data
+
+All in `Packages/RecipeTracker`: `Note/` reads the parts, lines, amounts, times and places out of a note every time
+it's shown (`RecipeNote.parse`), `Cooking/` is cooking mode, its timers and the night-before reminder. Four new Core Data
+entities in `RecipeModel`, share root `SharedCookbook` — **they need the Console ritual** before any TestFlight build.
+
+- **This repo is public, so nobody's real recipes go in it**: not in tests, seeds, comments, docs or commit messages.
+  `RecipeSamples` is invented, one for each shape a note comes in, and feeds both `-RecipeSeed` and the tests. Real notes
+  are only read by `RecipeNotebookTests`, gated on `RECIPE_NOTES_FILE` (README → Tests).
+- **Only the note is stored, exactly as typed; nothing parsed ever is.** A better parser then improves every old recipe,
+  and CloudKit can't deliver half of one. No parser change may lose or alter a character: a test puts every fixture back
+  together. What someone corrects about the reading (a part's icon, what it goes into, whose the first lines are) is JSON
+  in the way's `correctionsEncoded`, keyed by the heading's words; unreadable or orphaned ones are ignored, never an error.
+  So is what they took off or added to the Gather list (`GatherList`, what Cook opens on), keyed by the line's words.
+- **Timers, reminders, Gather's ticks and the line someone got to are UserDefaults on this device** (`CookTimers`,
+  `NightBeforeStore`, `GatherTicks`, `CookProgress`), never Core Data: each write would be an upload and an alert to the partner. Timers go by dates, not ticks.
+- A timer's notification carries `SharedChangeNotifications.ringsOnScreenUserInfoKey`, the only kind Core shows while its
+  tracker is on screen: held back like the rest, the one nobody heard was the one started in cooking mode.
+  `RecipeAlerts.moduleID` has to equal the `SelectedModule` raw value (`recipes`), or a tap opens nothing.
+- **A tapped timer waits while a recipe is being written** (`RecipesScreen.follow`, `isOccupied`), and cooking mode is
+  presented by `RecipesScreen`, never by a recipe's page. When the page was swapped under its own sheets, Done saved the
+  note being edited into the timer's recipe. Anything new that takes typing has to count as occupied.
+- The list's swipe Delete is tinted red by hand. `role: .destructive` took the row out before anyone had confirmed, and the
+  real delete then crashed the app ("invalid number of items in section").
+- The accent is two reds through Core's `Color(light:dark:)`: #A31A21 is unreadable as text on black, so dark mode gets
+  #D44246. `keepsScreenOn()`, `PlainTextEditor` (no smart quotes or dashes, which rewrote notes) and `TimerSound` are Core's too.
 
 ## Known-stale things in the tree
 
