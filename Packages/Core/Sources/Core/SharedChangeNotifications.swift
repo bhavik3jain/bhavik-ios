@@ -49,6 +49,12 @@ public enum SharedChangeNotifications {
     /// A reminder held back because TV was on screen read there as "Not
     /// shown: … was on screen", beside the partner's edits.
     public static let reminderUserInfoKey = "reminder"
+    /// `true` on a kitchen timer going off, which has to be heard whatever is
+    /// on screen. A notification about the tracker in front is held back
+    /// because its news is already there to see; with a pan on the heat and
+    /// the phone on the worktop nobody is looking, and the timer that finished
+    /// while Recipes was open would have been the one that stayed silent.
+    public static let ringsOnScreenUserInfoKey = "ringsOnScreen"
 
     public static func isEnabled(moduleID: String, defaults: UserDefaults = .standard) -> Bool {
         (defaults.object(forKey: enabledKey) as? Bool ?? true)
@@ -258,13 +264,15 @@ enum SharedChangeNotificationRouting {
     static func presentationOptions(
         categoryIdentifier: String,
         moduleID: String?,
-        onScreenModuleID: String?
+        onScreenModuleID: String?,
+        ringsOnScreen: Bool = false
     ) -> UNNotificationPresentationOptions {
         // iCloud's alert, while the app is open and importing the same change
         // itself: the local notification says it better, or the change was on
         // screen already.
         if categoryIdentifier == SharedChangeServerAlertText.category { return [] }
-        if let moduleID, moduleID == onScreenModuleID { return [] }
+        // A kitchen timer is heard even there; see `ringsOnScreenUserInfoKey`.
+        if let moduleID, moduleID == onScreenModuleID, !ringsOnScreen { return [] }
         return [.banner, .list, .sound]
     }
 
@@ -275,6 +283,11 @@ enum SharedChangeNotificationRouting {
         guard categoryIdentifier != SharedChangeServerAlertText.category,
               userInfo[SharedChangeNotifications.moduleUserInfoKey] is String else { return false }
         return !(userInfo[SharedChangeNotifications.reminderUserInfoKey] as? Bool ?? false)
+    }
+
+    /// Whether a notification is a kitchen timer, heard whatever's on screen.
+    static func ringsOnScreen(userInfo: [AnyHashable: Any]) -> Bool {
+        userInfo[SharedChangeNotifications.ringsOnScreenUserInfoKey] as? Bool ?? false
     }
 
     /// The tracker a tapped notification opens, or nil to just open the app.
@@ -329,13 +342,15 @@ final class SharedChangeNotificationDelegate: NSObject, UNUserNotificationCenter
         let category = content.categoryIdentifier
         let module = content.userInfo[SharedChangeNotifications.moduleUserInfoKey] as? String
         let logsHeldBack = SharedChangeNotificationRouting.logsHeldBack(categoryIdentifier: category, userInfo: content.userInfo)
+        let ringsOnScreen = SharedChangeNotificationRouting.ringsOnScreen(userInfo: content.userInfo)
         nonisolated(unsafe) let completionHandler = completionHandler
         let title = notification.request.content.title
         Self.onMain {
             let options = SharedChangeNotificationRouting.presentationOptions(
                 categoryIdentifier: category,
                 moduleID: module,
-                onScreenModuleID: SharedChangeNotificationRouter.shared.foregroundModuleID
+                onScreenModuleID: SharedChangeNotificationRouter.shared.foregroundModuleID,
+                ringsOnScreen: ringsOnScreen
             )
             if options.isEmpty, let module, logsHeldBack {
                 SharedChangeActivityLog.record(SharedChangeLogEntry(moduleID: module, outcome: .onScreen, detail: title))

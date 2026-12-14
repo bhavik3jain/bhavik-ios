@@ -5,17 +5,8 @@ import SwiftUI
 struct SessionSummaryView: View {
     let session: WorkoutSession
 
-    private var groupedSets: [(exercise: Exercise, sets: [WorkoutSet])] {
-        let sets = (session.sets ?? []).sorted { $0.order < $1.order }
-        var seen = [Exercise: [WorkoutSet]]()
-        var order = [Exercise]()
-        for set in sets {
-            guard let exercise = set.exercise else { continue }
-            if seen[exercise] == nil { order.append(exercise) }
-            seen[exercise, default: []].append(set)
-        }
-        return order.map { (exercise: $0, sets: seen[$0] ?? []) }
-    }
+    @Environment(\.modelContext) private var modelContext
+    @State private var isEditing = false
 
     var body: some View {
         List {
@@ -31,15 +22,16 @@ struct SessionSummaryView: View {
                 .font(.subheadline)
             }
 
-            ForEach(groupedSets, id: \.exercise.persistentModelID) { group in
+            ForEach(session.exerciseGroups) { group in
                 Section(group.exercise.name) {
                     ForEach(Array(group.sets.enumerated()), id: \.element.persistentModelID) { index, set in
                         HStack {
                             Text("\(index + 1)")
                                 .foregroundStyle(.secondary)
                                 .frame(width: 20, alignment: .leading)
-                            Text("\(set.weight.formatted()) × \(set.reps)")
+                            Text(SetFormat.text(set.figures))
                                 .monospacedDigit()
+                                .foregroundStyle(set.figures.isBlank ? .secondary : .primary)
                             Spacer()
                             if set.isCompleted {
                                 Image(systemName: "checkmark.circle.fill")
@@ -52,6 +44,46 @@ struct SessionSummaryView: View {
         }
         .navigationTitle(session.name)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button("Edit") { isEditing = true }
+                    .help("Change this workout's sets")
+            }
+        }
+        // On dismissal rather than in Done: a sheet on the phone can also be
+        // swiped away, and what was typed counts either way.
+        .sheet(isPresented: $isEditing, onDismiss: countTypedSets) {
+            EditWorkoutView(session: session)
+        }
+    }
+
+    private func countTypedSets() {
+        session.tickTypedSets()
+        try? modelContext.save()
+    }
+}
+
+/// A finished workout's sets in the same table they were logged in, so a
+/// weight forgotten on the day can be added. Nothing here to cancel: changes
+/// are saved as they're made, and a Cancel like the running workout's would
+/// delete it.
+private struct EditWorkoutView: View {
+    let session: WorkoutSession
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        SheetStack {
+            WorkoutSetTable(session: session)
+                .navigationTitle(session.name)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { dismiss() }
+                            .fontWeight(.semibold)
+                            .tint(GymTrackerModule.accent.color)
+                    }
+                }
+        }
     }
 }
 

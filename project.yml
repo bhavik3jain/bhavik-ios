@@ -24,6 +24,8 @@ packages:
     path: Packages/PointsTracker
   FinanceTracker:
     path: Packages/FinanceTracker
+  RecipeTracker:
+    path: Packages/RecipeTracker
 
 targets:
   bhavik-ios:
@@ -79,6 +81,7 @@ targets:
       - package: ExploreTracker
       - package: PointsTracker
       - package: FinanceTracker
+      - package: RecipeTracker
     info:
       path: App/Resources/Info.plist
       properties:
@@ -237,4 +240,6 @@ schemes:
         - package: PointsTracker/PointsTrackerTests
           parallelizable: true
         - package: FinanceTracker/FinanceTrackerTests
+          parallelizable: true
+        - package: RecipeTracker/RecipeTrackerTests
           parallelizable: true

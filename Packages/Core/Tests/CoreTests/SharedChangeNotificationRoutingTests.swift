@@ -132,6 +132,36 @@ private func serverContent(ck kind: [String: Any]) -> UNNotificationContent {
 
 // MARK: - While in front
 
+/// A kitchen timer goes off whatever is on screen: held back like any other
+/// notification about the tracker in front, the one timer nobody would hear
+/// was the one started in cooking mode.
+@Test func aKitchenTimerRingsWhileItsTrackerIsOnScreen() {
+    let timer: [AnyHashable: Any] = [
+        SharedChangeNotifications.moduleUserInfoKey: "recipes",
+        SharedChangeNotifications.reminderUserInfoKey: true,
+        SharedChangeNotifications.ringsOnScreenUserInfoKey: true,
+    ]
+    #expect(SharedChangeNotificationRouting.ringsOnScreen(userInfo: timer))
+    #expect(SharedChangeNotificationRouting.presentationOptions(
+        categoryIdentifier: "recipes.timer", moduleID: "recipes", onScreenModuleID: "recipes", ringsOnScreen: true
+    ) == [.banner, .list, .sound])
+
+    // Any other reminder of the same tracker's still waits its turn.
+    let reminder: [AnyHashable: Any] = [
+        SharedChangeNotifications.moduleUserInfoKey: "recipes",
+        SharedChangeNotifications.reminderUserInfoKey: true,
+    ]
+    #expect(!SharedChangeNotificationRouting.ringsOnScreen(userInfo: reminder))
+    #expect(SharedChangeNotificationRouting.presentationOptions(
+        categoryIdentifier: "recipes.nightBefore", moduleID: "recipes", onScreenModuleID: "recipes", ringsOnScreen: false
+    ) == [])
+
+    // And it never lifts iCloud's own alert over the app.
+    #expect(SharedChangeNotificationRouting.presentationOptions(
+        categoryIdentifier: SharedChangeServerAlertText.category, moduleID: nil, onScreenModuleID: nil, ringsOnScreen: true
+    ) == [])
+}
+
 @Test func aNotificationShowsUnlessItsTrackerIsOnScreen() {
     #expect(SharedChangeNotificationRouting.presentationOptions(
         categoryIdentifier: "", moduleID: "trips", onScreenModuleID: nil

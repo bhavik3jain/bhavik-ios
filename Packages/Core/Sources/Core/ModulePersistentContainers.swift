@@ -47,4 +47,10 @@ public extension EnvironmentValues {
     /// from `BhavikApp.init()`'s `tvListContainer` and re-scoped by
     /// `TVTrackerModule.rootView(context:container:section:)`.
     @Entry var tvListPersistentContainer: NSPersistentCloudKitContainer?
+
+    /// Recipes' own Core Data container — same reasoning as
+    /// `pointsPersistentContainer` above; Share with Partner needs it. Set
+    /// from `BhavikApp.init()`'s `recipesContainer` and re-scoped by
+    /// `RecipeTrackerModule.rootView(context:container:section:)`.
+    @Entry var recipesPersistentContainer: NSPersistentCloudKitContainer?
 }

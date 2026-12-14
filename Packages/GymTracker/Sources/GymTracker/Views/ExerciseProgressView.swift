@@ -6,44 +6,29 @@ import SwiftUI
 struct ExerciseProgressView: View {
     let exercise: Exercise
 
-    private var completedSets: [WorkoutSet] {
-        (exercise.sets ?? [])
-            .filter { $0.isCompleted && $0.session?.finishedAt != nil }
-            .sorted { ($0.session?.startedAt ?? .distantPast) < ($1.session?.startedAt ?? .distantPast) }
-    }
-
-    private var sessionGroups: [(date: Date, sets: [WorkoutSet])] {
-        let grouped = Dictionary(grouping: completedSets) { set in
-            Calendar.current.startOfDay(for: set.session?.startedAt ?? .now)
-        }
-        return grouped
-            .map { (date: $0.key, sets: $0.value) }
-            .sorted { $0.date > $1.date }
-    }
-
-    private var bestSet: WorkoutSet? {
-        completedSets.max { $0.weight < $1.weight }
-    }
+    /// Wide enough for a two-digit day, and wider with larger text: at a fixed
+    /// 50 points "Dec 13" broke after the month.
+    @ScaledMetric(relativeTo: .body) private var dateWidth: CGFloat = 62
 
     var body: some View {
+        let history = ExerciseHistory(exercise)
         List {
-            if let bestSet {
+            if let bestSet = history.bestSet {
                 Section {
                     HStack {
                         Text("Best set")
                             .foregroundStyle(.secondary)
                         Spacer()
-                        Text("\(bestSet.weight.formatted()) × \(bestSet.reps)")
+                        Text(SetFormat.text(bestSet))
                             .fontWeight(.semibold)
                             .monospacedDigit()
                     }
 
-                    if completedSets.count > 1 {
-                        Chart(sessionGroups.reversed(), id: \.date) { group in
-                            let topSet = group.sets.max { $0.weight < $1.weight }
+                    if history.showsWeightChart {
+                        Chart(history.days.reversed()) { day in
                             LineMark(
-                                x: .value("Date", group.date),
-                                y: .value("Weight", topSet?.weight ?? 0)
+                                x: .value("Date", day.date),
+                                y: .value("Weight", day.topWeight)
                             )
                             .foregroundStyle(GymTrackerModule.accent.color)
                             .symbol(Circle())
@@ -55,16 +40,18 @@ struct ExerciseProgressView: View {
             }
 
             Section("History") {
-                if sessionGroups.isEmpty {
+                if history.days.isEmpty {
                     Text("No completed sets yet")
                         .foregroundStyle(.secondary)
                 } else {
-                    ForEach(sessionGroups, id: \.date) { group in
+                    ForEach(history.days) { day in
                         HStack(alignment: .top) {
-                            Text(group.date, format: .dateTime.month().day())
+                            Text(day.date, format: .dateTime.month().day())
                                 .foregroundStyle(.secondary)
-                                .frame(width: 50, alignment: .leading)
-                            Text(group.sets.map { "\($0.weight.formatted())×\($0.reps)" }.joined(separator: ", "))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                                .frame(width: dateWidth, alignment: .leading)
+                            Text(history.text(for: day))
                                 .font(.subheadline)
                                 .monospacedDigit()
                         }

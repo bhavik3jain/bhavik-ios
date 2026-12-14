@@ -53,4 +53,10 @@ public extension EnvironmentValues {
     /// `\.managedObjectContext`, re-scoped by
     /// `TVTrackerModule.rootView(context:container:section:)`.
     @Entry var tvListManagedObjectContext: NSManagedObjectContext?
+
+    /// Recipes' Core Data context, for the app shell's own top-level use
+    /// (`HomeView`'s count and peek, `AppSettingsView`'s counts). Recipes'
+    /// own views read `\.managedObjectContext`, re-scoped by
+    /// `RecipeTrackerModule.rootView(context:container:section:)`.
+    @Entry var recipesManagedObjectContext: NSManagedObjectContext?
 }

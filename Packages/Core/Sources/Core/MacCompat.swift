@@ -147,4 +147,15 @@ public extension View {
         self
         #endif
     }
+
+    /// A search field that's always in view under the screen's title, for a
+    /// list whose search is half the point of it. Left to itself it starts
+    /// hidden above the list, and `navigationBarDrawer` is iOS-only.
+    func searchableUnderTitle(text: Binding<String>, prompt: String) -> some View {
+        #if os(iOS)
+        searchable(text: text, placement: .navigationBarDrawer(displayMode: .always), prompt: prompt)
+        #else
+        searchable(text: text, prompt: prompt)
+        #endif
+    }
 }
