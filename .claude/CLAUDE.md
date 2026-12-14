@@ -275,7 +275,7 @@ logic into a value type and leave the view declarative.**
 Debug launch arguments, all `#if DEBUG`: `-InitializeCloudKitSchema YES`, `-InMemoryStores YES`
 (the whole app on in-memory stores, no CloudKit — see *Working on this Mac* below), plus
 the module seeders that are the only way to get a simulator into a state worth looking at —
-`-TVSeedShows` (no-ops if any `Show` exists; with no TMDB key it makes one offline "Sample Show"), `-FuelSeedCSV`, `-ParcelSeed`,
+`-TVSeedShows` (no-ops if any `Show` exists; with no TMDB key it makes one offline "Sample Show"), `-GymSeed`, `-FuelSeedCSV`, `-ParcelSeed`,
 `-TripSeed`, `-ExploreSeed`, `-PointsSeed`, `-FinanceSeed`, `-RecipeSeed`, `-TVListSeed` (each no-ops once its store has a record).
 (The Points seed, like the others behind `CloudKitImportGate`, waits up to 60 s on a simulator.) Seeders run from the module
 root view's `.task`, so nothing happens until the module is opened. `-WeatherStub YES` injects
