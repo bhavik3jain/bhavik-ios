@@ -22,6 +22,25 @@ public enum TransactionMonthRule {
         return period
     }
 
+    /// The date a new transaction starts on, added from Spending while
+    /// `viewed` is the month on screen: today, unless someone went back to a
+    /// month today's charges don't count toward, which starts on its 1st.
+    ///
+    /// Spending stays on the latest started month, so on Jan 1, with December
+    /// still open and January not started, "today if it's in the month on
+    /// screen, else its 1st" dated every new charge Dec 1.
+    public static func defaultDate(
+        viewing viewed: YearMonth,
+        isPicked: Bool,
+        closedByPeriod: [YearMonth: Bool],
+        asOf now: Date = .now
+    ) -> Date {
+        guard isPicked, !viewed.contains(now), automatic(for: now, closedByPeriod: closedByPeriod) != viewed else {
+            return now
+        }
+        return viewed.start
+    }
+
     /// The months the editor offers, oldest first: either side of the date,
     /// the automatic one and whatever's chosen already.
     public static func choices(for date: Date, automatic: YearMonth, selected: YearMonth?) -> [YearMonth] {

@@ -57,6 +57,32 @@ private let oct30 = FinanceCalendar.date(2026, 10, 30)
     #expect(TransactionMonthRule.automatic(for: nov5, closedByPeriod: [:]) == november)
 }
 
+// On Jan 1, 2027 every new transaction came up dated Dec 1: Spending was still
+// on December, the latest month started, and today isn't in December.
+
+private let january = YearMonth(year: 2027, month: 1)
+private let jan1 = FinanceCalendar.date(2027, 1, 1)
+
+@Test func aNewTransactionIsDatedTodayWhileLastMonthIsStillOpen() {
+    #expect(TransactionMonthRule.defaultDate(viewing: december, isPicked: false, closedByPeriod: [december: false], asOf: jan1) == jan1)
+    #expect(TransactionMonthRule.defaultDate(viewing: december, isPicked: true, closedByPeriod: [december: false], asOf: jan1) == jan1,
+            "Today's charges count toward December until it closes, picked or not")
+}
+
+@Test func aNewTransactionIsDatedTodayWhicheverMonthSpendingOpensOn() {
+    #expect(TransactionMonthRule.defaultDate(viewing: december, isPicked: false, closedByPeriod: [december: true], asOf: jan1) == jan1,
+            "December closed, January not started yet")
+    let dec28 = FinanceCalendar.date(2026, 12, 28)
+    #expect(TransactionMonthRule.defaultDate(viewing: january, isPicked: false, closedByPeriod: [december: true, january: false], asOf: dec28) == dec28,
+            "January started early: never a date that hasn't happened")
+}
+
+@Test func goingBackToAnOlderMonthStartsOnItsFirst() {
+    let closed = [october: true, november: true, december: false]
+    #expect(TransactionMonthRule.defaultDate(viewing: october, isPicked: true, closedByPeriod: closed, asOf: jan1) == october.start)
+    #expect(TransactionMonthRule.defaultDate(viewing: january, isPicked: true, closedByPeriod: closed, asOf: jan1) == jan1)
+}
+
 @Test func choicesKeepWhatIsAlreadyChosen() {
     let choices = TransactionMonthRule.choices(for: nov5, automatic: october, selected: YearMonth(year: 2026, month: 3))
     #expect(choices == [YearMonth(year: 2026, month: 3), october, november, december])
