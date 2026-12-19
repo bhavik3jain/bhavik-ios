@@ -79,6 +79,15 @@ struct FinanceSnapshot {
     var paymentAccounts: [SharedFinanceAccount] { accounts.filter { $0.category.takesTransactions } }
     var latestMonth: SharedFinanceMonth? { months.last }
 
+    /// Every started month and whether it's closed, for `TransactionMonthRule`.
+    var closedByPeriod: [YearMonth: Bool] {
+        var closed: [YearMonth: Bool] = [:]
+        for month in months {
+            if let period = month.period { closed[period] = month.isClosed }
+        }
+        return closed
+    }
+
     /// The latest month, or the one before while the latest is still being
     /// filled in — see `FinanceHome.reportedMonth`. What Holdings shows.
     var reportedMonth: SharedFinanceMonth? {

@@ -86,7 +86,11 @@ struct SpendingView: View {
                 StatementVerifySheet(startingPeriod: period)
             }
             .sheet(isPresented: $adding) {
-                TransactionEditorView(transaction: nil, defaultDate: Self.defaultDate(in: period))
+                TransactionEditorView(transaction: nil, defaultDate: TransactionMonthRule.defaultDate(
+                    viewing: period,
+                    isPicked: chosenPeriod != nil,
+                    closedByPeriod: snapshot.closedByPeriod
+                ))
             }
             .sheet(item: $editing) { transaction in
                 TransactionEditorView(transaction: transaction, defaultDate: transaction.date)
@@ -462,11 +466,6 @@ struct SpendingView: View {
         periods.formUnion(snapshot.transactions.map(\.countedPeriod))
         periods.insert(YearMonth(containing: .now))
         return periods.sorted(by: >)
-    }
-
-    /// Today if it's in the month being looked at, else that month's first.
-    static func defaultDate(in period: YearMonth, asOf now: Date = .now) -> Date {
-        period.contains(now) ? now : period.start
     }
 }
 
