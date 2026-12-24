@@ -2,7 +2,7 @@
 import Foundation
 import SwiftData
 
-/// Adds a routine and three finished workouts so the module has a history on a
+/// Adds a routine, three finished workouts and two runs so the module has a history on a
 /// fresh simulator: last time's figures to repeat, an exercise without
 /// weights, and sets left blank. Debug builds only, and only when launched
 /// with `-GymSeed`.
@@ -43,6 +43,11 @@ public enum GymDebugSeed {
         ])
     ]
 
+    private static let runs: [(daysAgo: Int, sets: [SetFigures])] = [
+        (9, [SetFigures(distance: 2.5, seconds: 24 * 60)]),
+        (5, [SetFigures(distance: 3.1, seconds: 27 * 60 + 30), SetFigures(distance: 0.5, seconds: 8 * 60)])
+    ]
+
     private static let exerciseNames = ["Barbell Bench Press", "Overhead Press", "Triceps Dip"]
 
     /// Run after `ExerciseSeed`, whose library its exercises come from.
@@ -74,6 +79,21 @@ public enum GymDebugSeed {
                     context.insert(record)
                     order += 1
                 }
+            }
+        }
+
+        let treadmill = ExerciseSeed.exercise(for: ExerciseSeed.cardio[0], in: context)
+        for run in runs {
+            let day = Calendar.current.date(byAdding: .day, value: -run.daysAgo, to: now) ?? now
+            let session = WorkoutSession(name: "Cardio", startedAt: day)
+            session.finishedAt = day.addingTimeInterval(38 * 60)
+            context.insert(session)
+            for (order, figures) in run.sets.enumerated() {
+                let record = WorkoutSet(weight: 0, reps: 0, order: order, isCompleted: true)
+                record.figures = figures
+                record.exercise = treadmill
+                record.session = session
+                context.insert(record)
             }
         }
         try? context.save()

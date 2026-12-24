@@ -45,9 +45,10 @@ private struct ExerciseSection: View {
 
     var body: some View {
         Section {
-            SetColumnHeadings()
+            SetColumnHeadings(isCardio: group.exercise.isCardio)
             SetRows(
                 sets: group.sets,
+                isCardio: group.exercise.isCardio,
                 lastTime: LastTime.sets(of: group.exercise, before: session),
                 session: session,
                 filledTicks: $filledTicks
@@ -73,6 +74,7 @@ private struct ExerciseSection: View {
 /// come from the one above it.
 private struct SetRows: View {
     let sets: [WorkoutSet]
+    let isCardio: Bool
     let lastTime: [SetFigures]
     let session: WorkoutSession
     @Binding var filledTicks: FilledTicks<PersistentIdentifier>
@@ -84,7 +86,7 @@ private struct SetRows: View {
         let rows = LastTime.rows(for: sets.map { ($0.figures, $0.isCompleted) }, lastTime: lastTime)
         ForEach(Array(zip(sets, rows).enumerated()), id: \.element.0.persistentModelID) { index, row in
             let (set, lastTime) = row
-            SetRow(number: index + 1, set: set, lastTime: lastTime, filledTicks: $filledTicks)
+            SetRow(number: index + 1, set: set, isCardio: isCardio, lastTime: lastTime, filledTicks: $filledTicks)
                 .swipeActions(edge: .trailing) { deleteButton(set) }
                 .modifier(SidebarContextMenu(isOn: layout == .sidebar) { deleteButton(set) })
         }
@@ -126,7 +128,11 @@ extension DynamicTypeSize {
 
 /// The table's columns, for the headings and every row alike, so a heading is
 /// always over the figures it names. Last time gets what the others leave.
+///
+/// `weight` and `reps` hold cardio's distance and time, whose "65:30" needs
+/// more room than a number of reps.
 private struct SetColumns<Number: View, LastTime: View, Weight: View, Reps: View, Tick: View>: View {
+    let isCardio: Bool
     @ViewBuilder let number: Number
     @ViewBuilder let lastTime: LastTime
     @ViewBuilder let weight: Weight
@@ -142,7 +148,7 @@ private struct SetColumns<Number: View, LastTime: View, Weight: View, Reps: View
             number.frame(width: 24 * scale, alignment: .leading)
             lastTime.frame(maxWidth: .infinity, alignment: .leading)
             weight.frame(width: 72 * scale)
-            reps.frame(width: 52 * scale)
+            reps.frame(width: (isCardio ? 66 : 52) * scale)
             tick.frame(width: 32 * scale)
         }
     }
@@ -152,18 +158,20 @@ private struct SetColumns<Number: View, LastTime: View, Weight: View, Reps: View
 /// two fields used to be an unlabelled "0" beside another, with nothing to say
 /// which was the weight.
 private struct SetColumnHeadings: View {
+    let isCardio: Bool
+
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         if !typeSize.stacksSetColumns {
-            SetColumns {
+            SetColumns(isCardio: isCardio) {
                 Text("Set")
             } lastTime: {
                 Text("Last time")
             } weight: {
-                Text("Weight (\(WeightUnit.current().symbol))")
+                Text(SetLabels.first(isCardio: isCardio))
             } reps: {
-                Text("Reps")
+                Text(SetLabels.second(isCardio: isCardio))
             } tick: {
                 Image(systemName: "checkmark")
                     .accessibilityLabel("Done")
@@ -179,17 +187,28 @@ private struct SetColumnHeadings: View {
     }
 }
 
+private enum SetLabels {
+    static func first(isCardio: Bool) -> String {
+        isCardio ? "Distance (\(DistanceUnit.current().symbol))" : "Weight (\(WeightUnit.current().symbol))"
+    }
+
+    static func second(isCardio: Bool) -> String { isCardio ? "Time (min)" : "Reps" }
+}
+
 // MARK: - A set
 
 private struct SetRow: View {
     let number: Int
     let set: WorkoutSet
+    let isCardio: Bool
     let lastTime: LastTime
     @Binding var filledTicks: FilledTicks<PersistentIdentifier>
 
     private enum Field: Hashable {
         case weight
         case reps
+        case distance
+        case time
     }
 
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -223,18 +242,22 @@ private struct SetRow: View {
             switch previous {
             case .weight: entry.weight.end(set.weight)
             case .reps: entry.reps.end(set.reps)
+            case .distance: entry.distance.end(set.distance)
+            case .time: entry.time.end(set.seconds)
             case .none: break
             }
             switch current {
             case .weight: entry.weight.begin(set.weight)
             case .reps: entry.reps.begin(set.reps)
+            case .distance: entry.distance.begin(set.distance)
+            case .time: entry.time.begin(set.seconds)
             case .none: break
             }
         }
     }
 
     private var columns: some View {
-        SetColumns {
+        SetColumns(isCardio: isCardio) {
             Text("\(number)")
                 .foregroundStyle(.secondary)
                 .accessibilityLabel("Set \(number)")
@@ -244,9 +267,9 @@ private struct SetRow: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
         } weight: {
-            weightField
+            firstField
         } reps: {
-            repsField
+            secondField
         } tick: {
             tickButton
         }
@@ -262,13 +285,13 @@ private struct SetRow: View {
                     .fixedSize()
             }
             labelled("Last time") { lastTimeText }
-            labelled("Weight (\(WeightUnit.current().symbol))") { weightField }
-            labelled("Reps") { repsField }
+            labelled(SetLabels.first(isCardio: isCardio)) { firstField }
+            labelled(SetLabels.second(isCardio: isCardio)) { secondField }
         }
         .padding(.vertical, 4)
     }
 
-    private func labelled(_ title: LocalizedStringKey, @ViewBuilder content: () -> some View) -> some View {
+    private func labelled(_ title: String, @ViewBuilder content: () -> some View) -> some View {
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
             : AnyLayout(HStackLayout(spacing: 12))
@@ -288,6 +311,37 @@ private struct SetRow: View {
             .monospacedDigit()
             .accessibilityLabel("Set \(number) last time")
             .accessibilityValue(lastTime.figures.map { SetFormat.text($0) } ?? "None")
+    }
+
+    @ViewBuilder private var firstField: some View {
+        if isCardio { distanceField } else { weightField }
+    }
+
+    @ViewBuilder private var secondField: some View {
+        if isCardio { timeField } else { repsField }
+    }
+
+    private var distanceField: some View {
+        figureField(
+            "Set \(number) distance",
+            text: Binding { entry.distance.text } set: { set.distance = entry.distance.type($0, replacing: set.distance) },
+            prompt: entry.distance.heldText
+                ?? prompt(lastTime.placeholder.distance, SetFormat.editable(lastTime.placeholder.distance)),
+            field: .distance
+        )
+        .keyboardType(.decimalPad)
+    }
+
+    private var timeField: some View {
+        figureField(
+            "Set \(number) time in minutes",
+            text: Binding { entry.time.text } set: { set.seconds = entry.time.type($0, replacing: set.seconds) },
+            prompt: entry.time.heldText
+                ?? prompt(lastTime.placeholder.seconds, SetFormat.editableTime(lastTime.placeholder.seconds)),
+            field: .time
+        )
+        // The number pads have no colon to type "25:30" with.
+        .keyboardType(.numbersAndPunctuation)
     }
 
     private var weightField: some View {
@@ -370,8 +424,7 @@ private struct SetRow: View {
             figures = entry.ticked(stored: stored, placeholder: lastTime.placeholder)
             filledTicks.tick(set.persistentModelID, from: stored, to: figures)
         }
-        set.weight = figures.weight
-        set.reps = figures.reps
+        set.figures = figures
         set.isCompleted.toggle()
     }
 }

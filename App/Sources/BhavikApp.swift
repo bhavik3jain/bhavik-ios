@@ -9,6 +9,7 @@ import PointsTracker
 import RecipeTracker
 import SwiftData
 import SwiftUI
+import TodoTracker
 import TripTracker
 import TVTracker
 
@@ -73,6 +74,11 @@ struct BhavikApp: App {
     /// to `HomeView` via its own `\.recipesManagedObjectContext` key, the
     /// same reason `pointsContainer` needed one.
     let recipesContainer: NSPersistentCloudKitContainer
+    /// To-Do's own Core Data store — built on `CloudSharedStore` from the
+    /// start, like Points, so a to-do list can be shared via CKShare. Threaded
+    /// to `HomeView` via its own `\.todoManagedObjectContext` key, the same
+    /// reason `pointsContainer` needed one.
+    let todoContainer: NSPersistentCloudKitContainer
     /// Every store's CloudKit mirroring, and the "refresh from iCloud" that
     /// pull-to-refresh, Settings and the Mac's ⌘R all go through. Built before
     /// any container so it hears each store's launch import. See
@@ -151,6 +157,12 @@ struct BhavikApp: App {
                 recipesContainer = CloudSharedStore.makeContainer(
                     name: "RecipeStore",
                     model: RecipeModel.make(),
+                    containerID: Self.cloudContainerID,
+                    inMemory: true
+                )
+                todoContainer = CloudSharedStore.makeContainer(
+                    name: "TodoStore",
+                    model: TodoModel.make(),
                     containerID: Self.cloudContainerID,
                     inMemory: true
                 )
@@ -288,8 +300,19 @@ struct BhavikApp: App {
             // cook under it shares with it — see RecipeModel.swift).
             ShareAcceptRouter.shared.register(recordTypePrefix: "CD_SharedCookbook", container: recipesContainer)
 
+            todoContainer = CloudSharedStore.makeContainer(
+                name: "TodoStore",
+                model: TodoModel.make(),
+                containerID: Self.cloudContainerID
+            )
+            // "CD_SharedTodoList" — same "CD_" + entity name convention, for
+            // To-Do's CKShare root (the list, so every to-do in it, the week
+            // and At Some Point alike, shares with it — see TodoModel.swift).
+            ShareAcceptRouter.shared.register(recordTypePrefix: "CD_SharedTodoList", container: todoContainer)
+
             for container in [
                 tripContainer, fuelContainer, exploreContainer, pointsContainer, financeContainer, tvListContainer, recipesContainer,
+                todoContainer,
             ] {
                 syncMonitor.track(container)
             }
@@ -306,7 +329,8 @@ struct BhavikApp: App {
                 points: pointsContainer,
                 finance: financeContainer,
                 tvLists: tvListContainer,
-                recipes: recipesContainer
+                recipes: recipesContainer,
+                todos: todoContainer
             )
             // TV's new-episode alerts, and on iOS their background refresh,
             // which must be registered before launch finishes.
@@ -333,7 +357,8 @@ struct BhavikApp: App {
         points: NSPersistentCloudKitContainer,
         finance: NSPersistentCloudKitContainer,
         tvLists: NSPersistentCloudKitContainer,
-        recipes: NSPersistentCloudKitContainer
+        recipes: NSPersistentCloudKitContainer,
+        todos: NSPersistentCloudKitContainer
     ) {
         SharedChangeNotifications.install()
         let notifiers: [(NSPersistentCloudKitContainer, SelectedModule, String, SharedChangeDescriber)] = [
@@ -344,6 +369,7 @@ struct BhavikApp: App {
             (finance, .finance, "SharedFinanceHousehold", FinanceTrackerModule.describeSharedChange),
             (tvLists, .tv, "SharedWatchList", TVTrackerModule.describeSharedChange),
             (recipes, .recipes, "SharedCookbook", RecipeTrackerModule.describeSharedChange),
+            (todos, .todo, "SharedTodoList", TodoTrackerModule.describeSharedChange),
         ]
         for (container, module, _, describe) in notifiers {
             SharedChangeNotifier.start(
@@ -546,6 +572,11 @@ private extension Scene {
             // The container itself (not just its context) — Share with Partner
             // and the "Shared" badge need it, same as Points' above.
             .environment(\.recipesPersistentContainer, app.recipesContainer)
+            // To-Do's own key — same reasoning as Fuel's.
+            .environment(\.todoManagedObjectContext, app.todoContainer.viewContext)
+            // The container itself (not just its context) — To-Do's Share
+            // button and its "Shared" badge need it, same as Points' above.
+            .environment(\.todoPersistentContainer, app.todoContainer)
             .environment(app.syncMonitor)
     }
 }
@@ -553,7 +584,8 @@ private extension Scene {
 #if os(macOS)
 /// The Trackers menu: ⌘0 is the Overview, and ⌘1 onward jumps straight to a
 /// tracker, numbered in the sidebar's own order and skipping hidden ones, so
-/// ⌘1 is always the top row.
+/// ⌘1 is always the top row. There are nine such keys; trackers past the ninth
+/// are listed without one.
 /// A Scene's `.commands` sits outside the WindowGroup's view hierarchy, so it
 /// can't reach into HomeView's own `@State` — the key window's HomeView hands
 /// its selection over as a focused scene value (`FocusedValues.trackerSelection`)
@@ -571,15 +603,23 @@ private struct TrackerCommands: Commands {
             .keyboardShortcut("0", modifiers: .command)
             .disabled(selection == nil)
             Divider()
-            // Nine at most: ⌘0 and beyond aren't single keystrokes.
-            ForEach(Array(layoutStore.visibleModules.prefix(9).enumerated()), id: \.element) { index, module in
+            // Every visible tracker, but keys for the first nine only: ⌘0 is
+            // the Overview's, and "10" isn't one keystroke — `Character("10")`
+            // traps. A tenth is still listed, without a shortcut.
+            ForEach(Array(layoutStore.visibleModules.enumerated()), id: \.element) { index, module in
                 Button(module.accent.name) {
                     selection = .some(module)
                 }
-                .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)
+                .keyboardShortcut(shortcut(at: index))
                 .disabled(selection == nil)
             }
         }
+    }
+
+    /// ⌘1 to ⌘9 for the first nine rows, nothing after them.
+    private func shortcut(at index: Int) -> KeyboardShortcut? {
+        guard index < 9 else { return nil }
+        return KeyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)
     }
 }
 

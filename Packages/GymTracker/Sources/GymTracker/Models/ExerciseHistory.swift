@@ -3,12 +3,29 @@ import Foundation
 /// An exercise's ticked sets from finished workouts, by day, for its own
 /// screen.
 struct ExerciseHistory {
+    enum Measure: Equatable {
+        case weight
+        case distance
+        /// In minutes.
+        case time
+    }
+
     struct Day: Identifiable, Equatable {
         let date: Date
         let sets: [SetFigures]
 
         var id: Date { date }
         var topWeight: Double { sets.map(\.weight).max() ?? 0 }
+
+        /// What the chart plots: a day's heaviest set, but all of its cardio
+        /// together, since a run logged in two parts is still one run.
+        func value(of measure: Measure) -> Double {
+            switch measure {
+            case .weight: topWeight
+            case .distance: sets.reduce(0) { $0 + $1.distance }
+            case .time: Double(sets.reduce(0) { $0 + $1.seconds }) / 60
+            }
+        }
     }
 
     /// Newest first.
@@ -44,5 +61,13 @@ struct ExerciseHistory {
 
     /// Never for a bodyweight exercise, whose weights are all zero: a flat
     /// line along the bottom of an empty chart.
-    var showsWeightChart: Bool { sets.count > 1 && sets.contains { $0.weight > 0 } }
+    var showsWeightChart: Bool { charted == .weight }
+
+    /// What there is to draw a line of, or nil for no chart.
+    var charted: Measure? {
+        guard sets.count > 1 else { return nil }
+        if sets.contains(where: { $0.distance > 0 }) { return .distance }
+        if sets.contains(where: { $0.seconds > 0 }) { return .time }
+        return sets.contains { $0.weight > 0 } ? .weight : nil
+    }
 }

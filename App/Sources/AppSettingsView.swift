@@ -9,6 +9,7 @@ import PointsTracker
 import RecipeTracker
 import SwiftData
 import SwiftUI
+import TodoTracker
 import TripTracker
 import TVTracker
 
@@ -71,6 +72,14 @@ struct AppSettingsView: View {
     @StateObject private var recipeCookFetch = ManagedObjectFetch<SharedRecipeCook>(SharedRecipeCook.fetchRequest())
     private var recipes: [SharedRecipe] { recipeFetch.results }
     private var recipeCooks: [SharedRecipeCook] { recipeCookFetch.results }
+    // To-Do is Core Data too — same reasoning as Points' fetches above.
+    @Environment(\.todoManagedObjectContext) private var todoContext
+    @StateObject private var todoFetch = ManagedObjectFetch<SharedTodoItem>(SharedTodoItem.fetchRequest())
+    @StateObject private var doneTodoFetch = ManagedObjectFetch<SharedTodoItem>(
+        SharedTodoItem.fetchRequest(predicate: NSPredicate(format: "completedAt != nil"))
+    )
+    private var todos: [SharedTodoItem] { todoFetch.results }
+    private var doneTodos: [SharedTodoItem] { doneTodoFetch.results }
 
     var body: some View {
         Form {
@@ -201,6 +210,11 @@ struct AppSettingsView: View {
             recipeFetch.start(context: recipesContext)
             recipeCookFetch.start(context: recipesContext)
         }
+        .task(id: todoContext) {
+            guard let todoContext else { return }
+            todoFetch.start(context: todoContext)
+            doneTodoFetch.start(context: todoContext)
+        }
     }
 
     /// "Whose, by default" in Finance reports: each name once, in order.
@@ -220,6 +234,7 @@ struct AppSettingsView: View {
         case .points: "\(counted(pointsOwners.count, "person", plural: "people")), \(counted(pointsAccounts.count, "account"))"
         case .finance: "\(counted(financeOwners.count, "person", plural: "people")), \(counted(financeAccounts.count, "account"))"
         case .recipes: "\(counted(recipes.count, "recipe")), cooked \(counted(recipeCooks.count, "time"))"
+        case .todo: "\(counted(todos.count, "to-do")), \(doneTodos.count) done"
         }
     }
 }

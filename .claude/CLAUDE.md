@@ -1,7 +1,7 @@
 # CLAUDE.md
 
-Multitrack — a personal iOS/macOS app, nine tracker modules (Trips, Explore, Gym, TV, Orders, Fuel, Points,
-Finance, Recipes)
+Multitrack — a personal iOS/macOS app, ten tracker modules (Trips, Explore, Gym, TV, Orders, Fuel, Points,
+Finance, Recipes, To-Do)
 behind one home screen. SwiftUI + SwiftData + CloudKit, live on TestFlight. `README.md` has what it does, the layout,
 credentials, the CloudKit Console ritual and how to run tests — read it rather than asking here. This
 file is only the things that will cost you an hour if you don't know them.
@@ -9,7 +9,7 @@ file is only the things that will cost you an hour if you don't know them.
 Repo slug `bhavik3jain/bhavik-ios`. Needs the iOS 26 SDK to compile at all (Xcode 26 or newer; all three workflows
 run on GitHub's `xcode-27` image, pinned to Xcode 27.1 — the first SDK with the iPhone Duo's layout — not the
 newest installed (a 27.2 release candidate; the image once carried a 27.2 beta, which App Store Connect rejects). On the open Duo
-(regular width) the iOS hub is `HubDashboard`, the Mac Overview's cards; folded it's the list. Core depends on nothing, the nine trackers depend only on Core,
+(regular width) the iOS hub is `HubDashboard`, the Mac Overview's cards; folded it's the list. Core depends on nothing, the ten trackers depend only on Core,
 no feature package imports another, zero remote dependencies — keep it that way. Each module's
 namespace is a `<Module>TrackerModule` caseless enum (`models`, `accent`, `symbolName`, `sections`,
 `rootView()`).
@@ -136,9 +136,9 @@ models, and that launch opens an in-memory container instead of the real store. 
 any of this. (It replaced a seed-then-purge seeder whose comment claimed SwiftData had no bridge to
 Core Data — it has had one since iOS 17.)
 
-The same launch also initializes the seven hand-built Core Data models (`TripModel`, `FuelModel`,
-`GuideModel`, `PointsModel`, `FinanceModel`, `RecipeModel`, `TVListModel` — Trips, Fuel and Explore moved off SwiftData for CloudKit sharing;
-Points, Finance and Recipes were born on Core Data; TV keeps its library in SwiftData but its shared watch lists in `TVListStore`). Adding an entity
+The same launch also initializes the eight hand-built Core Data models (`TripModel`, `FuelModel`,
+`GuideModel`, `PointsModel`, `FinanceModel`, `RecipeModel`, `TodoModel`, `TVListModel` — Trips, Fuel and Explore moved off SwiftData for CloudKit sharing;
+Points, Finance, Recipes and To-Do were born on Core Data; TV keeps its library in SwiftData but its shared watch lists in `TVListStore`). Adding an entity
 or attribute to one of those needs the same ritual. Production never creates record types on its
 own, only Development does: before the Core Data models were added here, TestFlight builds saved
 those modules' data locally and never exported any of it to iCloud. That includes CloudKit's own
@@ -226,7 +226,7 @@ hub list + `fullScreenCover`; macOS gets a `NavigationSplitView` whose sidebar i
 visible trackers, with the selected one's sections (only when it has more than one) or Trips' trips
 + "Past trips" nested under it, and an iCloud footer with Refresh. It lands on the Overview — one
 `overviewCard(…)` per module, fed from `HomeView`'s queries like the peeks. Settings is its own
-scene (⌘,). A `⌘0`–`⌘9` Trackers menu (full at nine trackers: a tenth gets no key) reaches the key window's `HomeView` selection through
+scene (⌘,). A `⌘0`–`⌘9` Trackers menu (full at nine trackers: the tenth visible one is listed with no key) reaches the key window's `HomeView` selection through
 `.focusedSceneValue(\.trackerSelection, …)` / `@FocusedBinding` (a Scene's `.commands` sits outside
 the `WindowGroup`; the notification it used before switched every open window). The Mac never shows a
 module's Home tab. Don't move this into Core — it's the two platforms genuinely wanting different
@@ -245,7 +245,7 @@ navigation, and it belongs where the hub itself lives.
   (`alternatingRowBackgrounds` is macOS-only and broke the iOS build), `moduleSubtitle(_:)` (not
   `navigationSubtitle`, iOS 26+), `readableWidthInSidebar()`. Editor sheets root in Core's
   `SheetStack`, not `NavigationStack`: a bare Mac sheet takes its `Form`'s cramped ideal size.
-- Eighteen view files carry `import Core // Only reached on macOS, …`. The import looks unused on iOS;
+- Nineteen view files carry `import Core // Only reached on macOS, …`. The import looks unused on iOS;
   **deleting it breaks only the Mac build**, the last CI step. Keep the marker comment on new ones.
 - Never use `SafariView` directly — it doesn't exist on macOS. Go through `WebPage` +
   `.webSheet(_:tint:)`.
@@ -276,7 +276,7 @@ Debug launch arguments, all `#if DEBUG`: `-InitializeCloudKitSchema YES`, `-InMe
 (the whole app on in-memory stores, no CloudKit — see *Working on this Mac* below), plus
 the module seeders that are the only way to get a simulator into a state worth looking at —
 `-TVSeedShows` (no-ops if any `Show` exists; with no TMDB key it makes one offline "Sample Show"), `-GymSeed`, `-FuelSeedCSV`, `-ParcelSeed`,
-`-TripSeed`, `-ExploreSeed`, `-PointsSeed`, `-FinanceSeed`, `-RecipeSeed`, `-TVListSeed` (each no-ops once its store has a record).
+`-TripSeed`, `-ExploreSeed`, `-PointsSeed`, `-FinanceSeed`, `-RecipeSeed`, `-TodoSeed`, `-TVListSeed` (each no-ops once its store has a record).
 (The Points seed, like the others behind `CloudKitImportGate`, waits up to 60 s on a simulator.) Seeders run from the module
 root view's `.task`, so nothing happens until the module is opened. `-WeatherStub YES` injects
 `StubWeatherProvider` at the app root — the only way to see weather on a simulator today. `-CloudSyncRefreshAfter <seconds>` runs one Refresh from iCloud after launch and prints its outcome.
@@ -477,6 +477,16 @@ TestFlight build, like any entity added to a hand-built model.
 - View-only participants (`canEdit` false) see everything and change nothing. On the Mac the face is a list
   with a 300 pt balances column.
 
+## Gym: cardio
+
+An exercise is cardio when its `muscleGroupRaw` is `cardio` (`Exercise.isCardio`), and its sets are `distance` and `seconds`
+instead of `weight` and `reps`. Those two are new attributes on `WorkoutSet` — **they need the Console ritual** before
+any TestFlight build. Like `weight`, a distance is kept as typed and only labelled mi or km (`DistanceUnit`).
+
+- **Built-in cardio is listed from code, not seeded** (`ExerciseSeed.cardio`, merged in by `ExerciseCatalog`), and saved the
+  first time it's picked. `ExerciseSeed.library` only goes into an empty store, so existing users would never get an
+  addition to it, and topping it up would make a copy per device. Add new built-in exercises the same way.
+
 ## Finance report and review: the same rule as Trips
 
 `Packages/FinanceTracker/Sources/FinanceTracker/Report/` builds the month (or year) report:
@@ -606,6 +616,21 @@ entities in `RecipeModel`, share root `SharedCookbook` — **they need the Conso
   real delete then crashed the app ("invalid number of items in section").
 - The accent is two reds through Core's `Color(light:dark:)`: #A31A21 is unreadable as text on black, so dark mode gets
   #D44246. `keepsScreenOn()`, `PlainTextEditor` (no smart quotes or dashes, which rewrote notes) and `TimerSound` are Core's too.
+
+## To-Do: a day is a string
+
+All in `Packages/TodoTracker`; every change goes through `TodoDesk`. Two new Core Data entities in `TodoModel`, share root
+`SharedTodoList` — **they need the Console ritual** before any TestFlight build.
+
+- **A to-do's day is `dayKey`, "2026-12-24", never a `Date`**: a `Date` is a moment, so Monday's to-do moved to Sunday for
+  a partner further west. `TodoDay` converts, always Gregorian and in ASCII digits. **Empty means At Some Point**, and an
+  unreadable key is read that way too, so nothing disappears.
+- **Overdue is only shown, never written.** `TodoBoard` puts it under Today, in the current week only; `dayKey` stays as
+  planned. Moving it forward at midnight would be an upload, and an iCloud alert to the partner, for every one.
+- Same reason: reordering rewrites one `sortOrder`, the midpoint of its neighbours (`TodoOrder`), the whole group only when
+  there's no room left between them, and a move to where a to-do already is saves nothing.
+- Dragging on the Mac needs `com.bhavikjain.trackers.todo-item` under `UTExportedTypeDeclarations` in `project.yml`, like
+  Trips' stops. Undeclared, a drop silently never matches.
 
 ## Known-stale things in the tree
 

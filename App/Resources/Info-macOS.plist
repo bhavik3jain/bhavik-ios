@@ -44,6 +44,16 @@
 			<key>UTTypeIdentifier</key>
 			<string>com.bhavikjain.trackers.itinerary-item</string>
 		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>To-Do</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.bhavikjain.trackers.todo-item</string>
+		</dict>
 	</array>
 </dict>
 </plist>

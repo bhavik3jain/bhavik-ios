@@ -66,7 +66,12 @@ struct RoutineEditorView: View {
         let routine = Routine(name: name)
         modelContext.insert(routine)
         for (index, exercise) in selectedExercises.enumerated() {
-            let routineExercise = RoutineExercise(order: index, exercise: exercise)
+            let routineExercise = RoutineExercise(
+                order: index,
+                // One run, not three sets of running.
+                targetSetCount: exercise.isCardio ? 1 : 3,
+                exercise: exercise
+            )
             routineExercise.routine = routine
             modelContext.insert(routineExercise)
         }

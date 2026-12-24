@@ -53,4 +53,10 @@ public extension EnvironmentValues {
     /// from `BhavikApp.init()`'s `recipesContainer` and re-scoped by
     /// `RecipeTrackerModule.rootView(context:container:section:)`.
     @Entry var recipesPersistentContainer: NSPersistentCloudKitContainer?
+
+    /// To-Do's own Core Data container — same reasoning as
+    /// `pointsPersistentContainer` above; Share with Partner needs it. Set
+    /// from `BhavikApp.init()`'s `todoContainer` and re-scoped by
+    /// `TodoTrackerModule.rootView(context:container:section:)`.
+    @Entry var todoPersistentContainer: NSPersistentCloudKitContainer?
 }
