@@ -9,6 +9,7 @@ import PointsTracker
 import RecipeTracker
 import SwiftData
 import SwiftUI
+import TodoTracker
 import TripTracker
 import TVTracker
 
@@ -117,6 +118,23 @@ struct HomeView: View {
         SharedRecipe.fetchRequest(sortDescriptors: [NSSortDescriptor(keyPath: \SharedRecipe.createdAt, ascending: false)])
     )
     private var recipes: [SharedRecipe] { recipeFetch.results }
+    // To-Do is Core Data too — see BhavikApp.init()'s todoContainer and its
+    // own `\.todoManagedObjectContext` key, the same reasoning as Points'
+    // `pointsContext`/`pointsAccountFetch` above. Every to-do comes back; the
+    // module picks out today's and the overdue ones.
+    @Environment(\.todoManagedObjectContext) private var todoContext
+    // The container itself, for To-Do's Share button and its "Shared" badge —
+    // same reasoning as `fuelPersistentContainer` above.
+    @Environment(\.todoPersistentContainer) private var todoPersistentContainer
+    @StateObject private var todoFetch = ManagedObjectFetch<SharedTodoItem>(
+        SharedTodoItem.fetchRequest(sortDescriptors: [NSSortDescriptor(keyPath: \SharedTodoItem.createdAt, ascending: true)])
+    )
+    private var todos: [SharedTodoItem] { todoFetch.results }
+    /// What the phone's list and peeks take as now for To-Do, whose line is all
+    /// about today. Left to whenever the list was last drawn, an app kept open
+    /// overnight still said "3 today" of yesterday's.
+    @State private var hubNow = Date.now
+    @Environment(\.scenePhase) private var hubScenePhase
     /// Written by a Fuel peek's "Open My X3" so the module opens on that car.
     @AppStorage(FuelTrackerModule.selectedVehicleDefaultsKey) private var selectedVehicleName = ""
     /// The Finance peek's Add Transaction: the editor over the hub, without
@@ -175,6 +193,11 @@ struct HomeView: View {
             guard let recipesContext else { return }
             recipeFetch.start(context: recipesContext)
         }
+        // Starts (or restarts) the To-Do fetch, same reasoning again.
+        .task(id: todoContext) {
+            guard let todoContext else { return }
+            todoFetch.start(context: todoContext)
+        }
         .showsShareAcceptOutcome()
         .sheet(isPresented: $isAddingFinanceTransaction) {
             if let financeContext, let financePersistentContainer {
@@ -217,7 +240,7 @@ struct HomeView: View {
             }
             // Every store at once, not `.refreshesFromCloud()`: this list's
             // `\.managedObjectContext` is Trips' alone, and the hub's counts come
-            // from all nine trackers.
+            // from every tracker.
             .refreshable { await syncMonitor?.refresh() }
             .navigationTitle("Trackers")
             .toolbar {
@@ -258,6 +281,14 @@ struct HomeView: View {
                     }
             }
         }
+        // Not promised on the main thread.
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: DispatchQueue.main)) { _ in
+            hubNow = .now
+        }
+        .onChange(of: hubScenePhase) { _, phase in
+            if phase == .active { hubNow = .now }
+        }
+        .onAppear { hubNow = .now }
     }
     #endif
 
@@ -397,6 +428,7 @@ struct HomeView: View {
         // fetch watch lists from Trips' store.
         case .tv: tvListContext ?? tripContext
         case .recipes: recipesContext ?? tripContext
+        case .todo: todoContext ?? tripContext
         default: tripContext
         }
     }
@@ -462,6 +494,16 @@ struct HomeView: View {
             let onTheWay = parcels.count { !$0.status.isSettled }
             return onTheWay > 0 ? String(onTheWay) : nil
         case .recipes: return recipes.isEmpty ? nil : String(recipes.count)
+        case .todo:
+            // Today's and the overdue ones, what the module's own line counts.
+            // A to-do a partner just deleted can still be in the results for a
+            // moment, and reading its day then crashes.
+            let today = TodoDay(now)
+            let due = todos.count { todo in
+                guard !todo.isDeleted, todo.managedObjectContext != nil, !todo.isDone, let day = todo.day else { return false }
+                return day <= today
+            }
+            return due > 0 ? String(due) : nil
         case .gym, .points: return nil
         }
     }
@@ -494,6 +536,7 @@ struct HomeView: View {
         case .parcels: ParcelTrackerModule.overviewCard(parcels: parcels, open: open)
         case .points: PointsTrackerModule.overviewCard(accounts: pointsAccounts, asOf: now, open: open)
         case .recipes: RecipeTrackerModule.overviewCard(recipes: recipes, asOf: now, open: open)
+        case .todo: TodoTrackerModule.overviewCard(items: todos, asOf: now, open: open)
         }
     }
 
@@ -567,6 +610,12 @@ struct HomeView: View {
             // `\.recipesPersistentContainer` unconditionally in `.init()`,
             // before any view (this one included) exists.
             RecipeTrackerModule.rootView(context: recipesContext!, container: recipesPersistentContainer!, section: section)
+        case .todo:
+            // Always set by the time a module can be opened — BhavikApp's
+            // WindowGroup sets `\.todoManagedObjectContext` and
+            // `\.todoPersistentContainer` unconditionally in `.init()`,
+            // before any view (this one included) exists.
+            TodoTrackerModule.rootView(context: todoContext!, container: todoPersistentContainer!, section: section)
         }
     }
 
@@ -582,6 +631,7 @@ struct HomeView: View {
         case .points: PointsTrackerModule.homeDetail(accounts: pointsAccounts)
         case .finance: FinanceTrackerModule.homeDetail(months: financeMonths, container: financePersistentContainer)
         case .recipes: RecipeTrackerModule.homeDetail(recipes: recipes)
+        case .todo: TodoTrackerModule.homeDetail(items: todos, asOf: hubNow)
         }
     }
 
@@ -597,6 +647,7 @@ struct HomeView: View {
         case .points: PointsTrackerModule.homePeek(accounts: pointsAccounts)
         case .finance: FinanceTrackerModule.homePeek(months: financeMonths, container: financePersistentContainer)
         case .recipes: RecipeTrackerModule.homePeek(recipes: recipes)
+        case .todo: TodoTrackerModule.homePeek(items: todos, asOf: hubNow)
         }
     }
 
@@ -677,6 +728,8 @@ enum SelectedModule: String, Identifiable, Hashable, CaseIterable {
     // And again. The raw value is also `RecipeAlerts.moduleID`, which a
     // tapped cooking timer opens by.
     case recipes
+    // Last again, for `points`' reason.
+    case todo
     var id: String { rawValue }
 
     /// Name and color, for the hub, the sidebar, Settings and the Trackers menu.
@@ -691,6 +744,7 @@ enum SelectedModule: String, Identifiable, Hashable, CaseIterable {
         case .points: PointsTrackerModule.accent
         case .finance: FinanceTrackerModule.accent
         case .recipes: RecipeTrackerModule.accent
+        case .todo: TodoTrackerModule.accent
         }
     }
 
@@ -705,6 +759,7 @@ enum SelectedModule: String, Identifiable, Hashable, CaseIterable {
         case .points: PointsTrackerModule.symbolName
         case .finance: FinanceTrackerModule.symbolName
         case .recipes: RecipeTrackerModule.symbolName
+        case .todo: TodoTrackerModule.symbolName
         }
     }
 
@@ -721,6 +776,7 @@ enum SelectedModule: String, Identifiable, Hashable, CaseIterable {
         case .points: PointsTrackerModule.sections
         case .finance: FinanceTrackerModule.sections
         case .recipes: RecipeTrackerModule.sections
+        case .todo: TodoTrackerModule.sections
         }
     }
 

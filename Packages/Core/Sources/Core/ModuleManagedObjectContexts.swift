@@ -59,4 +59,10 @@ public extension EnvironmentValues {
     /// own views read `\.managedObjectContext`, re-scoped by
     /// `RecipeTrackerModule.rootView(context:container:section:)`.
     @Entry var recipesManagedObjectContext: NSManagedObjectContext?
+
+    /// To-Do's Core Data context, for the app shell's own top-level use
+    /// (`HomeView`'s line and peek, `AppSettingsView`'s counts). To-Do's own
+    /// views read `\.managedObjectContext`, re-scoped by
+    /// `TodoTrackerModule.rootView(context:container:section:)`.
+    @Entry var todoManagedObjectContext: NSManagedObjectContext?
 }
