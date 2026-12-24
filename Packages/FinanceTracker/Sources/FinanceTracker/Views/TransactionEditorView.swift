@@ -188,11 +188,7 @@ struct TransactionEditorView: View {
 
     private func automaticMonth(_ snapshot: FinanceSnapshot) -> YearMonth {
         if isUnassignedExisting { return YearMonth(containing: date) }
-        var closedByPeriod: [YearMonth: Bool] = [:]
-        for month in snapshot.months {
-            if let period = month.period { closedByPeriod[period] = month.isClosed }
-        }
-        return TransactionMonthRule.automatic(for: date, closedByPeriod: closedByPeriod)
+        return TransactionMonthRule.automatic(for: date, closedByPeriod: snapshot.closedByPeriod)
     }
 
     /// The known categories, plus the chosen one if it's new.
