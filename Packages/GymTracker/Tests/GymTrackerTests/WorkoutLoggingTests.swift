@@ -269,14 +269,14 @@ private func figures(_ pairs: (Double, Int)...) -> [SetFigures] {
     GymDebugSeed.run(context: context, asOf: now)
 
     let sessions = try context.fetch(FetchDescriptor<WorkoutSession>(sortBy: [SortDescriptor(\.startedAt)]))
-    #expect(sessions.count == 3)
+    #expect(sessions.map(\.name) == ["Push Day", "Cardio", "Push Day", "Cardio", "Push Day"])
     #expect(sessions.allSatisfy { $0.finishedAt != nil && $0.startedAt > daysAgo(14) })
-    #expect(sessions.map { $0.exerciseGroups.map(\.sets.count) } == Array(repeating: [3, 3, 3], count: 3))
-    #expect(sessions.map { session in (session.sets ?? []).count { $0.figures.isBlank } } == [0, 2, 0])
+    #expect(sessions.map { $0.exerciseGroups.map(\.sets.count) } == [[3, 3, 3], [1], [3, 3, 3], [2], [3, 3, 3]])
+    #expect(sessions.map { session in (session.sets ?? []).count { $0.figures.isBlank } } == [0, 0, 2, 0, 0])
     let routine = try #require(try context.fetch(FetchDescriptor<Routine>()).first)
     #expect(routine.orderedExercises.count == 3)
 
     GymDebugSeed.run(context: context, asOf: now)
-    #expect(try context.fetchCount(FetchDescriptor<WorkoutSession>()) == 3)
+    #expect(try context.fetchCount(FetchDescriptor<WorkoutSession>()) == 5)
     #expect(try context.fetchCount(FetchDescriptor<Routine>()) == 1)
 }

@@ -20,6 +20,9 @@ public final class Exercise {
         set { muscleGroupRaw = newValue.rawValue }
     }
 
+    /// Logged by distance and time rather than weight and reps.
+    public var isCardio: Bool { muscleGroup == .cardio }
+
     public init(name: String, muscleGroup: MuscleGroup, equipment: String, isCustom: Bool = false) {
         self.name = name
         self.muscleGroupRaw = muscleGroup.rawValue

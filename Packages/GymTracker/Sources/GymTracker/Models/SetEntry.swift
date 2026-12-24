@@ -1,6 +1,6 @@
 import Foundation
 
-/// One weight or reps box: what it shows, and what it puts in the model as
+/// One box of a set, its weight, reps, distance or time: what it shows, and what it puts in the model as
 /// it's typed in.
 ///
 /// A value type so its rules can be tested, since each is a figure that was
@@ -90,26 +90,43 @@ extension FigureField<Int> {
     static func reps(locale: Locale = .current) -> Self {
         FigureField(parse: { SetFormat.parseReps($0) }, format: { SetFormat.editable($0, locale: locale) })
     }
+
+    /// Seconds, typed and shown as minutes.
+    static func time(locale: Locale = .current) -> Self {
+        FigureField(
+            parse: { SetFormat.parseTime($0, locale: locale) },
+            format: { SetFormat.editableTime($0, locale: locale) }
+        )
+    }
 }
 
-/// A set's two boxes together.
+/// A set's boxes together: weight and reps, or distance and time for cardio.
+/// The two an exercise doesn't have stay empty, over figures that stay zero.
 struct SetEntry {
     var weight: FigureField<Double>
     var reps: FigureField<Int>
+    var distance: FigureField<Double>
+    var time: FigureField<Int>
 
     init(locale: Locale = .current) {
         weight = .weight(locale: locale)
         reps = .reps(locale: locale)
+        distance = .weight(locale: locale)
+        time = .time(locale: locale)
     }
 
     mutating func show(_ figures: SetFigures) {
         weight.show(figures.weight)
         reps.show(figures.reps)
+        distance.show(figures.distance)
+        time.show(figures.seconds)
     }
 
     mutating func end(_ figures: SetFigures) {
         weight.end(figures.weight)
         reps.end(figures.reps)
+        distance.end(figures.distance)
+        time.end(figures.seconds)
     }
 
     /// The figures to record on ticking a set that has `stored`: the grey
@@ -119,7 +136,9 @@ struct SetEntry {
     func ticked(stored: SetFigures, placeholder: SetFigures) -> SetFigures {
         SetFigures(
             weight: weight.text.isEmpty ? placeholder.weight : stored.weight,
-            reps: reps.text.isEmpty ? placeholder.reps : stored.reps
+            reps: reps.text.isEmpty ? placeholder.reps : stored.reps,
+            distance: distance.text.isEmpty ? placeholder.distance : stored.distance,
+            seconds: time.text.isEmpty ? placeholder.seconds : stored.seconds
         )
     }
 
@@ -130,6 +149,8 @@ struct SetEntry {
     mutating func unticked(placeholder: SetFigures) {
         if placeholder.weight != 0 { weight.writeOutZero() }
         if placeholder.reps != 0 { reps.writeOutZero() }
+        if placeholder.distance != 0 { distance.writeOutZero() }
+        if placeholder.seconds != 0 { time.writeOutZero() }
     }
 }
 

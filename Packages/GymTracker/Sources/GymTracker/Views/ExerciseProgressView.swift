@@ -24,16 +24,21 @@ struct ExerciseProgressView: View {
                             .monospacedDigit()
                     }
 
-                    if history.showsWeightChart {
-                        Chart(history.days.reversed()) { day in
-                            LineMark(
-                                x: .value("Date", day.date),
-                                y: .value("Weight", day.topWeight)
-                            )
-                            .foregroundStyle(GymTrackerModule.accent.color)
-                            .symbol(Circle())
+                    if let measure = history.charted {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(chartTitle(measure))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Chart(history.days.reversed()) { day in
+                                LineMark(
+                                    x: .value("Date", day.date),
+                                    y: .value(chartTitle(measure), day.value(of: measure))
+                                )
+                                .foregroundStyle(GymTrackerModule.accent.color)
+                                .symbol(Circle())
+                            }
+                            .frame(height: 140)
                         }
-                        .frame(height: 140)
                         .padding(.vertical, 8)
                     }
                 }
@@ -61,5 +66,13 @@ struct ExerciseProgressView: View {
         }
         .navigationTitle(exercise.name)
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func chartTitle(_ measure: ExerciseHistory.Measure) -> String {
+        switch measure {
+        case .weight: "Weight (\(WeightUnit.current().symbol))"
+        case .distance: "Distance (\(DistanceUnit.current().symbol))"
+        case .time: "Time (min)"
+        }
     }
 }
