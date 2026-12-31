@@ -159,7 +159,8 @@ folds the copies already made; it keeps a car this person shared, never touches 
 for free); the `AppSchema.models` sum in `BhavikApp.swift`; a `ModuleRow` (with its `.contextMenu` peek) in
 `HomeView.swift`; a case in its `SelectedModule` enum (with its `icon` and `sections`) **and** the
 `moduleContent` switch arm, plus its arms in the Mac's `sidebarDetail` and `overviewCard`; a
-`TrackerRow` in `AppSettingsView.swift`;
+`TrackerRow` in `AppSettingsView.swift`; for the Home Screen widget, a `<Module>Widget.swift` with its lines, an arm in
+`HomeView.widgetDetail` and a case in `TrackerChoice` (`App/Widget/TrackersWidgetIntent.swift`), same raw value;
 its test target in `project.yml`'s `AllPackageTests` scheme, which is what CI runs — leave it out and CI never runs that suite, silently.
 
 A **Core Data module** (like Points or Finance) has no `models` array and is **not** added to
@@ -651,6 +652,20 @@ ritual** before any TestFlight build, as do Trips' `SharedTripTask`, `SharedTrip
   `SharedTripWish`**, trips with no dates, on a `SharedTripWishList` that is Trips' second share root beside the trip (both are
   registered with `ShareAcceptRouter` and named in the notifier table). What's left to arrange is a card on Plan
   (`TripTasksCard`) and not a seventh face: six is all an iPhone's segmented control holds.
+
+## The Home Screen widget
+
+`App/Widget` (target `MultitrackWidget`, iPhone only, depends on Core alone) shows up to four trackers. **It opens no
+store**: the app writes Core's `WidgetSnapshot` (a week of days, each worked out as of that day) to a JSON file in the App
+Group when it leaves the screen, through `HomeWidgetSnapshot`, and the widget only reads it. So it knows nothing newer
+than the last time the app was open: a partner's change shows after that, and past the week it asks to open the app.
+
+- Everything in a `widgetLines` or `widgetDetail` goes by its `asOf`, never the real now, or tomorrow's page says today's.
+- It's saved only when the scene was `.active`: launching passes through `.inactive` before anything is fetched.
+- The group is `APP_GROUP_ID` in project.yml, set on **both** targets (Debug has its own), and reaches Swift as Info.plist's
+  `AppGroupID`. The extension is added by the `EmbedsWidget` template, because the app's `dependencies:` list is shared
+  with the Mac target. Its links (`multitrack://tracker/todo`) need no registered URL scheme.
+- Finance's lines are spending only and `privacySensitive`; no balance goes on a Home Screen.
 
 ## Known-stale things in the tree
 
