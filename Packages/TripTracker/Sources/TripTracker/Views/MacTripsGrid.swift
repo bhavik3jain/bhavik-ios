@@ -9,6 +9,9 @@ import SwiftUI
 /// otherwise empty page.
 struct MacTripsGrid: View {
     let groups: TripGroups
+    let wishes: TripWishShelf
+    /// Set while there are no trips at all: the empty state's button.
+    let addTrip: (() -> Void)?
     let archivedCount: Int
     let now: Date
     let open: (SharedTrip) -> Void
@@ -16,14 +19,20 @@ struct MacTripsGrid: View {
     let archive: (SharedTrip) -> Void
     let delete: (SharedTrip) -> Void
     let showArchived: () -> Void
+    let openWishes: (TripLength) -> Void
 
     private let columns = [GridItem(.adaptive(minimum: 260, maximum: 360), spacing: 18, alignment: .top)]
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
+                if let addTrip {
+                    NoTripsView(add: addTrip)
+                        .frame(maxWidth: .infinity)
+                }
                 section("In Progress", groups.inProgress)
                 section("Upcoming", groups.upcoming)
+                ideas
                 section("Finished", groups.finished)
                 if archivedCount > 0 {
                     Button("Archived Trips (\(archivedCount))", systemImage: "archivebox", action: showArchived)
@@ -31,6 +40,34 @@ struct MacTripsGrid: View {
                 }
             }
             .padding(24)
+        }
+    }
+
+    private var ideas: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Trip Ideas")
+                    .font(.title3.weight(.semibold))
+                ShareTripWishesButton()
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                TripWishSharingNote(explains: false)
+            }
+            LazyVGrid(columns: columns, alignment: .leading, spacing: 18) {
+                ForEach(wishes.groups) { group in
+                    Button { openWishes(group.length) } label: {
+                        TripWishGroupRow(group: group)
+                            .padding(14)
+                            .background(.background.secondary, in: .rect(cornerRadius: 16))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 16)
+                                    .strokeBorder(Color.primary.opacity(0.08))
+                            }
+                            .contentShape(.rect(cornerRadius: 16))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
         }
     }
 
@@ -92,10 +129,15 @@ private struct MacTripCard: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
-                Text(status(dates))
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(isUnderWay(dates) ? accent : .secondary)
-                    .padding(.top, 2)
+                HStack(spacing: 10) {
+                    Text(status(dates))
+                        .foregroundStyle(isUnderWay(dates) ? accent : .secondary)
+                    TripToArrangeLabel(trip: trip, now: now)
+                        .foregroundStyle(accent)
+                }
+                .font(.caption.weight(.semibold))
+                .lineLimit(1)
+                .padding(.top, 2)
             }
             .padding(14)
         }

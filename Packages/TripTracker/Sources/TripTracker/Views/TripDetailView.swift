@@ -50,6 +50,8 @@ enum TripSheet: Identifiable {
     case recordPayment(PaymentPrefill)
     case payment(SharedTripExpense)
     case people
+    /// What's still to arrange, opened from the card at the top of Plan.
+    case tasks
 
     var id: String {
         switch self {
@@ -68,6 +70,7 @@ enum TripSheet: Identifiable {
         case .recordPayment(let prefill): "record-payment-\(prefill.id)"
         case .payment(let payment): "payment-\(payment.objectID.hashValue)"
         case .people: "people"
+        case .tasks: "tasks"
         }
     }
 }
@@ -337,6 +340,8 @@ struct TripDetailView: View {
                 RecordPaymentView(trip: trip, payment: payment, prefill: nil)
             case .people:
                 TripPeopleSheet(trip: trip, canEdit: canEdit)
+            case .tasks:
+                TripTasksSheet(trip: trip)
             }
         }
         // Loads the model while the plan is being read, so a Review Plan tap

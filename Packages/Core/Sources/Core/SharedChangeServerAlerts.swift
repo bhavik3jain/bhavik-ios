@@ -25,22 +25,23 @@ public final class SharedChangeServerAlerts {
         let container: NSPersistentCloudKitContainer
         let moduleID: String
         let moduleName: String
-        /// The share root's entity — "SharedTrip". Every object of it in the
-        /// private store with a `CKShare` is a zone this user shares.
-        let rootEntityName: String
+        /// The share roots' entities — "SharedTrip", and beside it the list of
+        /// trip ideas. Every object of them in the private store with a
+        /// `CKShare` is a zone this user shares.
+        let rootEntityNames: [String]
         let describe: SharedChangeDescriber
 
         public init(
             container: NSPersistentCloudKitContainer,
             moduleID: String,
             moduleName: String,
-            rootEntityName: String,
+            rootEntityNames: [String],
             describe: @escaping SharedChangeDescriber
         ) {
             self.container = container
             self.moduleID = moduleID
             self.moduleName = moduleName
-            self.rootEntityName = rootEntityName
+            self.rootEntityNames = rootEntityNames
             self.describe = describe
         }
     }
@@ -282,9 +283,11 @@ public final class SharedChangeServerAlerts {
             let participates = sharedStore.map { !((try? container.fetchShares(in: $0)) ?? []).isEmpty } ?? false
 
             guard let privateStore = container.privatePersistentStore else { return ([], participates) }
-            let request = NSFetchRequest<NSManagedObject>(entityName: source.rootEntityName)
-            request.affectedStores = [privateStore]
-            let roots = (try? context.fetch(request)) ?? []
+            let roots = source.rootEntityNames.flatMap { name in
+                let request = NSFetchRequest<NSManagedObject>(entityName: name)
+                request.affectedStores = [privateStore]
+                return (try? context.fetch(request)) ?? []
+            }
             guard !roots.isEmpty,
                   let shares = try? container.fetchShares(matching: roots.map(\.objectID))
             else { return ([], participates) }

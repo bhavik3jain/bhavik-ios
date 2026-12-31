@@ -24,7 +24,7 @@ struct BookingEditorView: View {
     @State private var secureNote = ""
     @State private var confirmingDelete = false
 
-    init(trip: SharedTrip, booking: SharedBooking?) {
+    init(trip: SharedTrip, booking: SharedBooking?, prefill: BookingPrefill? = nil) {
         self.trip = trip
         self.booking = booking
         _startsAt = State(initialValue: booking?.startsAt ?? trip.startDate)
@@ -39,6 +39,9 @@ struct BookingEditorView: View {
             _contactPhone = State(initialValue: booking.contactPhone)
             _notes = State(initialValue: booking.notes)
             _secureNote = State(initialValue: booking.secureNote)
+        } else if let prefill {
+            _title = State(initialValue: prefill.title)
+            _kind = State(initialValue: prefill.kind)
         }
     }
 

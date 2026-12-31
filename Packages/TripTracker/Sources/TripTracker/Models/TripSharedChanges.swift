@@ -5,7 +5,7 @@ import Foundation
 public extension TripTrackerModule {
     /// Trips' wording for Core's shared-change notifications — see
     /// `SharedChangeNotifier`, which `BhavikApp` hands this to. The root is
-    /// always the trip; `nil` for anything that has come loose from one.
+    /// the trip, or for a trip idea the list of them; `nil` for anything that has come loose from one.
     static func describeSharedChange(_ object: NSManagedObject, _ change: SharedObjectChange) -> SharedChangeDescription? {
         let inserted = change.kind == .inserted
         switch object {
@@ -14,8 +14,9 @@ public extension TripTrackerModule {
             // too, and the partner got "updated Rome" beside "added Dinner
             // (€236.40)" for a change they never made. A switch from Split's
             // Trip Currency menu only steers new expenses, so it says nothing
-            // either.
-            if !inserted, !change.updatedProperties.isEmpty, change.updatedProperties.isSubset(of: ["currencyCode"]) {
+            // either. Nor does "tasks", which changes whenever something to
+            // arrange is added or deleted and has its own wording below.
+            if !inserted, !change.updatedProperties.isEmpty, change.updatedProperties.isSubset(of: ["currencyCode", "tasks"]) {
                 return nil
             }
             let action: String
@@ -63,6 +64,10 @@ public extension TripTrackerModule {
             guard let trip = expense.trip else { return nil }
             return TripSharedChangeWording.description(trip, TripSharedChangeWording.action(for: expense, change))
 
+        case let task as SharedTripTask:
+            guard let trip = task.trip else { return nil }
+            return TripSharedChangeWording.action(for: task, change).map { TripSharedChangeWording.description(trip, $0) }
+
         case let person as SharedTripPerson:
             // A participant's snapshot row is bookkeeping (written the first
             // time they're in an expense); a manual person's later edits —
@@ -70,6 +75,16 @@ public extension TripTrackerModule {
             guard let trip = person.trip, inserted, person.kind == .manual else { return nil }
             let name = TripSharedChangeWording.name(person.name, fallback: "someone")
             return TripSharedChangeWording.description(trip, "added \(name) to the split")
+
+        case let list as SharedTripWishList:
+            // "wishes" changes whenever an idea is added or deleted, which has
+            // its own wording below.
+            if !inserted, !change.updatedProperties.isEmpty, change.updatedProperties.isSubset(of: ["wishes"]) { return nil }
+            return TripSharedChangeWording.description(list, inserted ? "shared their trip ideas" : "updated the trip ideas")
+
+        case let wish as SharedTripWish:
+            guard let list = wish.list else { return nil }
+            return TripSharedChangeWording.action(for: wish, change).map { TripSharedChangeWording.description(list, $0) }
 
         default:
             return nil
@@ -80,6 +95,14 @@ public extension TripTrackerModule {
 enum TripSharedChangeWording {
     static func description(_ trip: SharedTrip, _ action: String) -> SharedChangeDescription {
         SharedChangeDescription(rootID: trip.objectID, rootTitle: title(of: trip), action: action)
+    }
+
+    static func description(_ list: SharedTripWishList, _ action: String) -> SharedChangeDescription {
+        SharedChangeDescription(
+            rootID: list.objectID,
+            rootTitle: name(list.name, fallback: SharedTripWishList.defaultName),
+            action: action
+        )
     }
 
     static func title(of trip: SharedTrip) -> String {
@@ -108,6 +131,37 @@ enum TripSharedChangeWording {
         case .inserted: return "added \(name) (\(amount))"
         case .deleted: return "deleted \(name)"
         case .updated: return amountChanged ? "changed \(name) to \(amount)" : "changed \(name)"
+        }
+    }
+
+    /// Something to arrange. The title only, never the notes or the link.
+    static func action(for task: SharedTripTask, _ change: SharedObjectChange) -> String? {
+        let name = TripSharedChangeWording.name(task.title, fallback: "something to arrange")
+        switch change.kind {
+        case .inserted: return "added \(name) to what's left to arrange"
+        case .deleted: return "removed \(name) from what's left to arrange"
+        case .updated:
+            let properties = change.updatedProperties
+            // Putting the list in order isn't news.
+            if !properties.isEmpty, properties.isSubset(of: ["sortOrder", "trip"]) { return nil }
+            if properties.contains("completedAt") { return task.isDone ? "ticked off \(name)" : "unticked \(name)" }
+            return "changed \(name)"
+        }
+    }
+
+    /// A trip idea. The title only, never the notes or the link. Planning one
+    /// takes it off the list, which reads as removed here too.
+    static func action(for wish: SharedTripWish, _ change: SharedObjectChange) -> String? {
+        let name = TripSharedChangeWording.name(wish.title, fallback: "a trip idea")
+        switch change.kind {
+        case .inserted: return "added \(name) to the \(wish.length.groupName.lowercased())"
+        case .deleted: return "removed \(name) from the trip ideas"
+        case .updated:
+            let properties = change.updatedProperties
+            // Putting the list in order isn't news.
+            if !properties.isEmpty, properties.isSubset(of: ["sortOrder", "list"]) { return nil }
+            if properties.contains("lengthRaw") { return "moved \(name) to the \(wish.length.groupName.lowercased())" }
+            return "changed \(name)"
         }
     }
 

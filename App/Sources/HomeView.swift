@@ -1,9 +1,11 @@
 import Core
 import CoreData
 import ExploreTracker
+import FantasyTracker
 import FinanceTracker
 import FuelTracker
 import GymTracker
+import MealTracker
 import ParcelTracker
 import PointsTracker
 import RecipeTracker
@@ -130,6 +132,22 @@ struct HomeView: View {
         SharedTodoItem.fetchRequest(sortDescriptors: [NSSortDescriptor(keyPath: \SharedTodoItem.createdAt, ascending: true)])
     )
     private var todos: [SharedTodoItem] { todoFetch.results }
+    // Meals is Core Data too — see BhavikApp.init()'s mealsContainer and its
+    // own `\.mealsManagedObjectContext` key, the same reasoning as Points'.
+    @Environment(\.mealsManagedObjectContext) private var mealsContext
+    @Environment(\.mealsPersistentContainer) private var mealsPersistentContainer
+    @StateObject private var mealFetch = ManagedObjectFetch<SharedMealEntry>(
+        SharedMealEntry.fetchRequest(sortDescriptors: [NSSortDescriptor(keyPath: \SharedMealEntry.dayKey, ascending: false)])
+    )
+    private var meals: [SharedMealEntry] { mealFetch.results }
+    // Fantasy is Core Data too — see BhavikApp.init()'s fantasyContainer and
+    // its own `\.fantasyManagedObjectContext` key, the same reasoning again.
+    @Environment(\.fantasyManagedObjectContext) private var fantasyContext
+    @Environment(\.fantasyPersistentContainer) private var fantasyPersistentContainer
+    @StateObject private var fantasySeasonFetch = ManagedObjectFetch<SharedFantasySeason>(
+        SharedFantasySeason.fetchRequest(sortDescriptors: [NSSortDescriptor(keyPath: \SharedFantasySeason.year, ascending: false)])
+    )
+    private var fantasySeasons: [SharedFantasySeason] { fantasySeasonFetch.results }
     /// What the phone's list and peeks take as now for To-Do, whose line is all
     /// about today. Left to whenever the list was last drawn, an app kept open
     /// overnight still said "3 today" of yesterday's.
@@ -197,6 +215,15 @@ struct HomeView: View {
         .task(id: todoContext) {
             guard let todoContext else { return }
             todoFetch.start(context: todoContext)
+        }
+        // Starts (or restarts) the Meals and Fantasy fetches, same reasoning.
+        .task(id: mealsContext) {
+            guard let mealsContext else { return }
+            mealFetch.start(context: mealsContext)
+        }
+        .task(id: fantasyContext) {
+            guard let fantasyContext else { return }
+            fantasySeasonFetch.start(context: fantasyContext)
         }
         .showsShareAcceptOutcome()
         .sheet(isPresented: $isAddingFinanceTransaction) {
@@ -429,6 +456,8 @@ struct HomeView: View {
         case .tv: tvListContext ?? tripContext
         case .recipes: recipesContext ?? tripContext
         case .todo: todoContext ?? tripContext
+        case .meals: mealsContext ?? tripContext
+        case .fantasy: fantasyContext ?? tripContext
         default: tripContext
         }
     }
@@ -504,7 +533,7 @@ struct HomeView: View {
                 return day <= today
             }
             return due > 0 ? String(due) : nil
-        case .gym, .points: return nil
+        case .gym, .points, .meals, .fantasy: return nil
         }
     }
     #endif
@@ -537,6 +566,8 @@ struct HomeView: View {
         case .points: PointsTrackerModule.overviewCard(accounts: pointsAccounts, asOf: now, open: open)
         case .recipes: RecipeTrackerModule.overviewCard(recipes: recipes, asOf: now, open: open)
         case .todo: TodoTrackerModule.overviewCard(items: todos, asOf: now, open: open)
+        case .meals: MealTrackerModule.overviewCard(entries: meals, asOf: now, open: open)
+        case .fantasy: FantasyTrackerModule.overviewCard(seasons: fantasySeasons, asOf: now, open: open)
         }
     }
 
@@ -616,6 +647,12 @@ struct HomeView: View {
             // `\.todoPersistentContainer` unconditionally in `.init()`,
             // before any view (this one included) exists.
             TodoTrackerModule.rootView(context: todoContext!, container: todoPersistentContainer!, section: section)
+        case .meals:
+            // Always set by the time a module can be opened, as To-Do's are.
+            MealTrackerModule.rootView(context: mealsContext!, container: mealsPersistentContainer!, section: section)
+        case .fantasy:
+            // Always set by the time a module can be opened, as To-Do's are.
+            FantasyTrackerModule.rootView(context: fantasyContext!, container: fantasyPersistentContainer!, section: section)
         }
     }
 
@@ -632,6 +669,8 @@ struct HomeView: View {
         case .finance: FinanceTrackerModule.homeDetail(months: financeMonths, container: financePersistentContainer)
         case .recipes: RecipeTrackerModule.homeDetail(recipes: recipes)
         case .todo: TodoTrackerModule.homeDetail(items: todos, asOf: hubNow)
+        case .meals: MealTrackerModule.homeDetail(entries: meals, asOf: hubNow)
+        case .fantasy: FantasyTrackerModule.homeDetail(seasons: fantasySeasons, asOf: hubNow)
         }
     }
 
@@ -648,6 +687,8 @@ struct HomeView: View {
         case .finance: FinanceTrackerModule.homePeek(months: financeMonths, container: financePersistentContainer)
         case .recipes: RecipeTrackerModule.homePeek(recipes: recipes)
         case .todo: TodoTrackerModule.homePeek(items: todos, asOf: hubNow)
+        case .meals: MealTrackerModule.homePeek(entries: meals, asOf: hubNow)
+        case .fantasy: FantasyTrackerModule.homePeek(seasons: fantasySeasons, asOf: hubNow)
         }
     }
 
@@ -730,6 +771,10 @@ enum SelectedModule: String, Identifiable, Hashable, CaseIterable {
     case recipes
     // Last again, for `points`' reason.
     case todo
+    // Last again. Raw values are also what `MealPlanReminder`'s notification
+    // opens by.
+    case meals
+    case fantasy
     var id: String { rawValue }
 
     /// Name and color, for the hub, the sidebar, Settings and the Trackers menu.
@@ -745,6 +790,8 @@ enum SelectedModule: String, Identifiable, Hashable, CaseIterable {
         case .finance: FinanceTrackerModule.accent
         case .recipes: RecipeTrackerModule.accent
         case .todo: TodoTrackerModule.accent
+        case .meals: MealTrackerModule.accent
+        case .fantasy: FantasyTrackerModule.accent
         }
     }
 
@@ -760,6 +807,8 @@ enum SelectedModule: String, Identifiable, Hashable, CaseIterable {
         case .finance: FinanceTrackerModule.symbolName
         case .recipes: RecipeTrackerModule.symbolName
         case .todo: TodoTrackerModule.symbolName
+        case .meals: MealTrackerModule.symbolName
+        case .fantasy: FantasyTrackerModule.symbolName
         }
     }
 
@@ -777,6 +826,8 @@ enum SelectedModule: String, Identifiable, Hashable, CaseIterable {
         case .finance: FinanceTrackerModule.sections
         case .recipes: RecipeTrackerModule.sections
         case .todo: TodoTrackerModule.sections
+        case .meals: MealTrackerModule.sections
+        case .fantasy: FantasyTrackerModule.sections
         }
     }
 

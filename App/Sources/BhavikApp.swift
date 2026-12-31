@@ -1,9 +1,11 @@
 import Core
 import CoreData
 import ExploreTracker
+import FantasyTracker
 import FinanceTracker
 import FuelTracker
 import GymTracker
+import MealTracker
 import ParcelTracker
 import PointsTracker
 import RecipeTracker
@@ -79,6 +81,16 @@ struct BhavikApp: App {
     /// to `HomeView` via its own `\.todoManagedObjectContext` key, the same
     /// reason `pointsContainer` needed one.
     let todoContainer: NSPersistentCloudKitContainer
+    /// Meals' own Core Data store — built on `CloudSharedStore` from the
+    /// start, like Points, so a meal plan can be shared via CKShare. Threaded
+    /// to `HomeView` via its own `\.mealsManagedObjectContext` key, the same
+    /// reason `pointsContainer` needed one.
+    let mealsContainer: NSPersistentCloudKitContainer
+    /// Fantasy's own Core Data store — built on `CloudSharedStore` from the
+    /// start, like Points, so a league can be shared via CKShare. Threaded to
+    /// `HomeView` via its own `\.fantasyManagedObjectContext` key, the same
+    /// reason `pointsContainer` needed one.
+    let fantasyContainer: NSPersistentCloudKitContainer
     /// Every store's CloudKit mirroring, and the "refresh from iCloud" that
     /// pull-to-refresh, Settings and the Mac's ⌘R all go through. Built before
     /// any container so it hears each store's launch import. See
@@ -166,6 +178,18 @@ struct BhavikApp: App {
                     containerID: Self.cloudContainerID,
                     inMemory: true
                 )
+                mealsContainer = CloudSharedStore.makeContainer(
+                    name: "MealStore",
+                    model: MealModel.make(),
+                    containerID: Self.cloudContainerID,
+                    inMemory: true
+                )
+                fantasyContainer = CloudSharedStore.makeContainer(
+                    name: "FantasyStore",
+                    model: FantasyModel.make(),
+                    containerID: Self.cloudContainerID,
+                    inMemory: true
+                )
                 if TripAdvisorProbe.isRequested {
                     TripAdvisorProbeRunner.start(context: tripContainer.viewContext)
                 }
@@ -237,6 +261,8 @@ struct BhavikApp: App {
             // TripModel.swift), so an incoming share invitation for a Trip
             // routes to this container.
             ShareAcceptRouter.shared.register(recordTypePrefix: "CD_SharedTrip", container: tripContainer)
+            // Trips' second share root: the list of trip ideas.
+            ShareAcceptRouter.shared.register(recordTypePrefix: "CD_SharedTripWishList", container: tripContainer)
 
             fuelContainer = CloudSharedStore.makeContainer(
                 name: "FuelStore",
@@ -310,9 +336,29 @@ struct BhavikApp: App {
             // and At Some Point alike, shares with it — see TodoModel.swift).
             ShareAcceptRouter.shared.register(recordTypePrefix: "CD_SharedTodoList", container: todoContainer)
 
+            mealsContainer = CloudSharedStore.makeContainer(
+                name: "MealStore",
+                model: MealModel.make(),
+                containerID: Self.cloudContainerID
+            )
+            // "CD_SharedMealPlanner" — same "CD_" + entity name convention, for
+            // Meals' CKShare root (the planner, so every week, person and idea
+            // under it shares with it — see MealModel.swift).
+            ShareAcceptRouter.shared.register(recordTypePrefix: "CD_SharedMealPlanner", container: mealsContainer)
+
+            fantasyContainer = CloudSharedStore.makeContainer(
+                name: "FantasyStore",
+                model: FantasyModel.make(),
+                containerID: Self.cloudContainerID
+            )
+            // "CD_SharedFantasyLeague" — same "CD_" + entity name convention,
+            // for Fantasy's CKShare root (the league, so every season and
+            // manager in it shares with it — see FantasyModel.swift).
+            ShareAcceptRouter.shared.register(recordTypePrefix: "CD_SharedFantasyLeague", container: fantasyContainer)
+
             for container in [
                 tripContainer, fuelContainer, exploreContainer, pointsContainer, financeContainer, tvListContainer, recipesContainer,
-                todoContainer,
+                todoContainer, mealsContainer, fantasyContainer,
             ] {
                 syncMonitor.track(container)
             }
@@ -330,7 +376,9 @@ struct BhavikApp: App {
                 finance: financeContainer,
                 tvLists: tvListContainer,
                 recipes: recipesContainer,
-                todos: todoContainer
+                todos: todoContainer,
+                meals: mealsContainer,
+                fantasy: fantasyContainer
             )
             // TV's new-episode alerts, and on iOS their background refresh,
             // which must be registered before launch finishes.
@@ -358,18 +406,22 @@ struct BhavikApp: App {
         finance: NSPersistentCloudKitContainer,
         tvLists: NSPersistentCloudKitContainer,
         recipes: NSPersistentCloudKitContainer,
-        todos: NSPersistentCloudKitContainer
+        todos: NSPersistentCloudKitContainer,
+        meals: NSPersistentCloudKitContainer,
+        fantasy: NSPersistentCloudKitContainer
     ) {
         SharedChangeNotifications.install()
-        let notifiers: [(NSPersistentCloudKitContainer, SelectedModule, String, SharedChangeDescriber)] = [
-            (trips, .trips, "SharedTrip", TripTrackerModule.describeSharedChange),
-            (fuel, .fuel, "SharedVehicle", FuelTrackerModule.describeSharedChange),
-            (explore, .explore, "SharedGuide", ExploreTrackerModule.describeSharedChange),
-            (points, .points, "SharedPointsHousehold", PointsTrackerModule.describeSharedChange),
-            (finance, .finance, "SharedFinanceHousehold", FinanceTrackerModule.describeSharedChange),
-            (tvLists, .tv, "SharedWatchList", TVTrackerModule.describeSharedChange),
-            (recipes, .recipes, "SharedCookbook", RecipeTrackerModule.describeSharedChange),
-            (todos, .todo, "SharedTodoList", TodoTrackerModule.describeSharedChange),
+        let notifiers: [(NSPersistentCloudKitContainer, SelectedModule, [String], SharedChangeDescriber)] = [
+            (trips, .trips, ["SharedTrip", "SharedTripWishList"], TripTrackerModule.describeSharedChange),
+            (fuel, .fuel, ["SharedVehicle"], FuelTrackerModule.describeSharedChange),
+            (explore, .explore, ["SharedGuide"], ExploreTrackerModule.describeSharedChange),
+            (points, .points, ["SharedPointsHousehold"], PointsTrackerModule.describeSharedChange),
+            (finance, .finance, ["SharedFinanceHousehold"], FinanceTrackerModule.describeSharedChange),
+            (tvLists, .tv, ["SharedWatchList"], TVTrackerModule.describeSharedChange),
+            (recipes, .recipes, ["SharedCookbook"], RecipeTrackerModule.describeSharedChange),
+            (todos, .todo, ["SharedTodoList"], TodoTrackerModule.describeSharedChange),
+            (meals, .meals, ["SharedMealPlanner"], MealTrackerModule.describeSharedChange),
+            (fantasy, .fantasy, ["SharedFantasyLeague"], FantasyTrackerModule.describeSharedChange),
         ]
         for (container, module, _, describe) in notifiers {
             SharedChangeNotifier.start(
@@ -395,12 +447,12 @@ struct BhavikApp: App {
         }
         SharedChangeServerAlerts.shared.configure(
             containerID: cloudContainerID,
-            sources: notifiers.map { container, module, rootEntity, describe in
+            sources: notifiers.map { container, module, rootEntities, describe in
                 SharedChangeServerAlerts.Source(
                     container: container,
                     moduleID: module.rawValue,
                     moduleName: module.accent.name,
-                    rootEntityName: rootEntity,
+                    rootEntityNames: rootEntities,
                     describe: describe
                 )
             }
@@ -577,6 +629,12 @@ private extension Scene {
             // The container itself (not just its context) — To-Do's Share
             // button and its "Shared" badge need it, same as Points' above.
             .environment(\.todoPersistentContainer, app.todoContainer)
+            // Meals' two keys — same reasoning as To-Do's.
+            .environment(\.mealsManagedObjectContext, app.mealsContainer.viewContext)
+            .environment(\.mealsPersistentContainer, app.mealsContainer)
+            // Fantasy's two keys — same reasoning as To-Do's.
+            .environment(\.fantasyManagedObjectContext, app.fantasyContainer.viewContext)
+            .environment(\.fantasyPersistentContainer, app.fantasyContainer)
             .environment(app.syncMonitor)
     }
 }

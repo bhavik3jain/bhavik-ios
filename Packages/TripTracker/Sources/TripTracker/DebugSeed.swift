@@ -119,6 +119,38 @@ public enum TripDebugSeed {
         sushi.longitude = 139.7708
         sushi.trip = tokyo
 
+        // Still to arrange: one late, one soon, one whenever, one done.
+        let tasks: [(String, TripTaskKind, Int?, Bool)] = [
+            ("Book a hotel in Alfama", .hotel, -2, false),
+            ("Flight home", .flight, 3, false),
+            ("Table for the fado night", .activity, nil, false),
+            ("Airport transfer", .transport, nil, true),
+        ]
+        for (order, sample) in tasks.enumerated() {
+            let task = SharedTripTask(title: sample.0, kind: sample.1, due: sample.2.map { TripDay(day($0)) }, trip: lisbon, asOf: now)
+            task.sortOrder = Double(order + 1)
+            if sample.3 { task.completedAt = now }
+        }
+
+        // Somewhere to go one day, a few of every length.
+        let wishes: [(String, String, TripLength, Double, Double, String)] = [
+            ("Windmills by bike", "Kinderdijk, Netherlands", .quick, 51.8829, 4.6386, "Go when the tulips are out"),
+            ("Porto", "Porto, Portugal", .weekend, 41.1579, -8.6291, ""),
+            ("Christmas markets", "Strasbourg, France", .weekend, 48.5734, 7.7521, "Early December"),
+            ("Bruges", "Bruges, Belgium", .weekend, 51.2093, 3.2247, ""),
+            ("Ljubljana", "Ljubljana, Slovenia", .weekend, 46.0569, 14.5058, "Lake Bled is an hour away"),
+            ("Hiking in Patagonia", "Patagonia, Chile", .long, -51.7236, -72.4875, "Needs a car"),
+        ]
+        let wishList = SharedTripWishList(context: context, name: SharedTripWishList.defaultName, asOf: now)
+        for (order, sample) in wishes.enumerated() {
+            let wish = SharedTripWish(list: wishList, title: sample.0, length: sample.2, asOf: now)
+            wish.destination = sample.1
+            wish.latitude = sample.3
+            wish.longitude = sample.4
+            wish.notes = sample.5
+            wish.sortOrder = Double(order + 1)
+        }
+
         // Finished.
         let reykjavik = SharedTrip(context: context, title: "Reykjavik", destination: "Reykjavik, Iceland", startDate: day(-60), endDate: day(-55))
         reykjavik.latitude = 64.1466

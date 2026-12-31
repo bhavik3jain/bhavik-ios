@@ -60,6 +60,8 @@ public final class SharedTrip: NSManagedObject, Identifiable {
     @NSManaged public var bookings: Set<SharedBooking>?
     @NSManaged public var expenses: Set<SharedTripExpense>?
     @NSManaged public var people: Set<SharedTripPerson>?
+    /// What's still to arrange: hotels to book, tickets to buy.
+    @NSManaged public var tasks: Set<SharedTripTask>?
 
     public convenience init(
         context: NSManagedObjectContext,

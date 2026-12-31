@@ -5,22 +5,31 @@ import SwiftUI
 /// Adds a trip, or edits one when given it.
 struct TripEditorView: View {
     let trip: SharedTrip?
+    /// The trip idea this new trip is being planned from. It fills in the
+    /// form, and goes only when the trip is saved: Cancel leaves it as it was.
+    let wish: SharedTripWish?
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.managedObjectContext) private var modelContext
     @Environment(\.tripPersistentContainer) private var container
 
-    @State private var title = ""
-    @State private var destination = ""
-    @State private var latitude: Double?
-    @State private var longitude: Double?
-    @State private var startDate = Calendar.current.startOfDay(for: .now)
-    @State private var endDate = Calendar.current.date(byAdding: .day, value: 3, to: Calendar.current.startOfDay(for: .now)) ?? .now
-    @State private var notes = ""
+    @State private var draft: TripDraft
     @State private var search = PlaceSearch(kinds: .address)
-    @State private var loaded = false
     @State private var anchor: ItineraryReschedule.Anchor = .moveWithTrip
     @State private var stranded: ItineraryReschedule.Stranding?
+
+    init(trip: SharedTrip?, planning wish: SharedTripWish? = nil) {
+        self.trip = trip
+        self.wish = wish
+        let draft = if let trip {
+            TripDraft(trip)
+        } else if let wish, !wish.isGone {
+            TripDraft(planning: wish)
+        } else {
+            TripDraft()
+        }
+        _draft = State(initialValue: draft)
+    }
 
     // A new trip (`trip == nil`) has no share yet, so it's always editable —
     // only an existing, possibly-shared trip can be read-only.
@@ -28,13 +37,13 @@ struct TripEditorView: View {
         guard let trip, let container else { return true }
         return SharingStatusResolver.canEdit(trip, in: container)
     }
-    private var canSave: Bool { !title.trimmingCharacters(in: .whitespaces).isEmpty && canEditShare }
+    private var canSave: Bool { !draft.title.trimmingCharacters(in: .whitespaces).isEmpty && canEditShare }
 
     /// What the new dates do to an existing trip's plan. Nil for a new trip,
     /// which has none.
     private var reschedule: ItineraryReschedule? {
         guard let trip else { return nil }
-        return ItineraryReschedule(from: trip.dates, to: TripDates(start: startDate, end: endDate), anchor: anchor)
+        return ItineraryReschedule(from: trip.dates, to: TripDates(start: draft.startDate, end: draft.endDate), anchor: anchor)
     }
 
     private var hasPlan: Bool {
@@ -46,28 +55,28 @@ struct TripEditorView: View {
         SheetStack {
             Form {
                 Section {
-                    TextField("Trip name", text: $title)
+                    TextField("Trip name", text: $draft.title)
                         .textInputAutocapitalization(.words)
                 }
 
                 Section {
-                    if destination.isEmpty {
+                    if draft.destination.isEmpty {
                         PlaceSearchRows(prompt: "Search for a city or region", search: search) { place in
-                            destination = [place.name, place.address].filter { !$0.isEmpty }.joined(separator: ", ")
-                            latitude = place.latitude
-                            longitude = place.longitude
-                            if title.trimmingCharacters(in: .whitespaces).isEmpty {
-                                title = place.name
+                            draft.destination = place.destination
+                            draft.latitude = place.latitude
+                            draft.longitude = place.longitude
+                            if draft.title.trimmingCharacters(in: .whitespaces).isEmpty {
+                                draft.title = place.name
                             }
                         }
                     } else {
                         HStack {
-                            Label(destination, systemImage: latitude == nil ? "mappin.slash" : "mappin.and.ellipse")
+                            Label(draft.destination, systemImage: draft.latitude == nil ? "mappin.slash" : "mappin.and.ellipse")
                             Spacer()
                             Button("Change") {
-                                destination = ""
-                                latitude = nil
-                                longitude = nil
+                                draft.destination = ""
+                                draft.latitude = nil
+                                draft.longitude = nil
                             }
                             .font(.subheadline)
                         }
@@ -82,16 +91,16 @@ struct TripEditorView: View {
                     // Moving the first day carries the last along, keeping the
                     // trip's length — see `TripDates.movingStart(to:)`. A
                     // binding rather than `onChange`, which also fired for
-                    // `load()` filling in the saved dates.
+                    // the saved dates being filled in.
                     DatePicker("First day", selection: Binding {
-                        startDate
+                        draft.startDate
                     } set: { start in
-                        endDate = TripDates(start: startDate, end: endDate).movingStart(to: start).end
-                        startDate = start
+                        draft.endDate = TripDates(start: draft.startDate, end: draft.endDate).movingStart(to: start).end
+                        draft.startDate = start
                     }, displayedComponents: .date)
-                    DatePicker("Last day", selection: $endDate, in: startDate..., displayedComponents: .date)
+                    DatePicker("Last day", selection: $draft.endDate, in: draft.startDate..., displayedComponents: .date)
                 } footer: {
-                    Text(counted(TripDates(start: startDate, end: endDate).dayCount, "day"))
+                    Text(counted(TripDates(start: draft.startDate, end: draft.endDate).dayCount, "day"))
                 }
 
                 // Only once the first day has actually moved: until then the
@@ -113,7 +122,7 @@ struct TripEditorView: View {
                 }
 
                 Section("Notes") {
-                    TextField("Anything worth remembering", text: $notes, axis: .vertical)
+                    TextField("Anything worth remembering", text: $draft.notes, axis: .vertical)
                         .lineLimit(3...8)
                 }
             }
@@ -129,7 +138,6 @@ struct TripEditorView: View {
                         .disabled(!canSave)
                 }
             }
-            .onAppear(perform: load)
             // Shortening a trip used to pull whatever fell off its end onto the
             // last day without a word, which read as the plan rearranging
             // itself; anything before the start (keeping calendar dates) had
@@ -153,18 +161,6 @@ struct TripEditorView: View {
         }
     }
 
-    private func load() {
-        guard !loaded, let trip else { return }
-        loaded = true
-        title = trip.title
-        destination = trip.destination
-        latitude = trip.latitude
-        longitude = trip.longitude
-        startDate = trip.startDate
-        endDate = trip.endDate
-        notes = trip.notes
-    }
-
     private func planFooter(_ reschedule: ItineraryReschedule) -> String {
         guard let trip else { return reschedule.effect }
         let stranding = reschedule.stranding(of: trip)
@@ -185,20 +181,11 @@ struct TripEditorView: View {
     }
 
     private func write(overflow: ItineraryReschedule.Overflow) {
-        let calendar = Calendar.current
-        // Read before the trip's dates change underneath it.
-        let reschedule = reschedule
-        let target = trip ?? SharedTrip(context: modelContext, title: "", startDate: startDate, endDate: endDate)
-        target.title = title.trimmingCharacters(in: .whitespaces)
-        target.destination = destination
-        target.latitude = latitude
-        target.longitude = longitude
-        target.startDate = calendar.startOfDay(for: startDate)
-        target.endDate = calendar.startOfDay(for: max(startDate, endDate))
-        target.notes = notes
-        reschedule?.apply(to: target, overflow: overflow)
-        target.clampPlanToDates()
-        try? modelContext.saveIfNeeded()
+        // `reschedule` is worked out here, before the trip's dates change
+        // underneath it. An idea in a list that's view-only here stays on it.
+        let desk = TripWishDesk(context: modelContext, container: container)
+        let planned = wish.flatMap { desk.isEditable($0) ? $0 : nil }
+        draft.save(to: trip, in: modelContext, reschedule: reschedule, overflow: overflow, removing: planned)
         dismiss()
     }
 }

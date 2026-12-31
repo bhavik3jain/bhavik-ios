@@ -1,7 +1,7 @@
 # CLAUDE.md
 
-Multitrack — a personal iOS/macOS app, ten tracker modules (Trips, Explore, Gym, TV, Orders, Fuel, Points,
-Finance, Recipes, To-Do)
+Multitrack — a personal iOS/macOS app, twelve tracker modules (Trips, Explore, Gym, TV, Orders, Fuel, Points,
+Finance, Recipes, To-Do, Meals, Fantasy)
 behind one home screen. SwiftUI + SwiftData + CloudKit, live on TestFlight. `README.md` has what it does, the layout,
 credentials, the CloudKit Console ritual and how to run tests — read it rather than asking here. This
 file is only the things that will cost you an hour if you don't know them.
@@ -9,7 +9,7 @@ file is only the things that will cost you an hour if you don't know them.
 Repo slug `bhavik3jain/bhavik-ios`. Needs the iOS 26 SDK to compile at all (Xcode 26 or newer; all three workflows
 run on GitHub's `xcode-27` image, pinned to Xcode 27.1 — the first SDK with the iPhone Duo's layout — not the
 newest installed (a 27.2 release candidate; the image once carried a 27.2 beta, which App Store Connect rejects). On the open Duo
-(regular width) the iOS hub is `HubDashboard`, the Mac Overview's cards; folded it's the list. Core depends on nothing, the ten trackers depend only on Core,
+(regular width) the iOS hub is `HubDashboard`, the Mac Overview's cards; folded it's the list. Core depends on nothing, the twelve trackers depend only on Core,
 no feature package imports another, zero remote dependencies — keep it that way. Each module's
 namespace is a `<Module>TrackerModule` caseless enum (`models`, `accent`, `symbolName`, `sections`,
 `rootView()`).
@@ -136,9 +136,9 @@ models, and that launch opens an in-memory container instead of the real store. 
 any of this. (It replaced a seed-then-purge seeder whose comment claimed SwiftData had no bridge to
 Core Data — it has had one since iOS 17.)
 
-The same launch also initializes the eight hand-built Core Data models (`TripModel`, `FuelModel`,
-`GuideModel`, `PointsModel`, `FinanceModel`, `RecipeModel`, `TodoModel`, `TVListModel` — Trips, Fuel and Explore moved off SwiftData for CloudKit sharing;
-Points, Finance, Recipes and To-Do were born on Core Data; TV keeps its library in SwiftData but its shared watch lists in `TVListStore`). Adding an entity
+The same launch also initializes the ten hand-built Core Data models (`TripModel`, `FuelModel`,
+`GuideModel`, `PointsModel`, `FinanceModel`, `RecipeModel`, `TodoModel`, `MealModel`, `FantasyModel`, `TVListModel` — Trips, Fuel and Explore moved off SwiftData for CloudKit sharing;
+Points, Finance, Recipes, To-Do, Meals and Fantasy were born on Core Data; TV keeps its library in SwiftData but its shared watch lists in `TVListStore`). Adding an entity
 or attribute to one of those needs the same ritual. Production never creates record types on its
 own, only Development does: before the Core Data models were added here, TestFlight builds saved
 those modules' data locally and never exported any of it to iCloud. That includes CloudKit's own
@@ -226,7 +226,7 @@ hub list + `fullScreenCover`; macOS gets a `NavigationSplitView` whose sidebar i
 visible trackers, with the selected one's sections (only when it has more than one) or Trips' trips
 + "Past trips" nested under it, and an iCloud footer with Refresh. It lands on the Overview — one
 `overviewCard(…)` per module, fed from `HomeView`'s queries like the peeks. Settings is its own
-scene (⌘,). A `⌘0`–`⌘9` Trackers menu (full at nine trackers: the tenth visible one is listed with no key) reaches the key window's `HomeView` selection through
+scene (⌘,). A `⌘0`–`⌘9` Trackers menu (full at nine trackers: the tenth visible one on is listed with no key) reaches the key window's `HomeView` selection through
 `.focusedSceneValue(\.trackerSelection, …)` / `@FocusedBinding` (a Scene's `.commands` sits outside
 the `WindowGroup`; the notification it used before switched every open window). The Mac never shows a
 module's Home tab. Don't move this into Core — it's the two platforms genuinely wanting different
@@ -276,7 +276,7 @@ Debug launch arguments, all `#if DEBUG`: `-InitializeCloudKitSchema YES`, `-InMe
 (the whole app on in-memory stores, no CloudKit — see *Working on this Mac* below), plus
 the module seeders that are the only way to get a simulator into a state worth looking at —
 `-TVSeedShows` (no-ops if any `Show` exists; with no TMDB key it makes one offline "Sample Show"), `-GymSeed`, `-FuelSeedCSV`, `-ParcelSeed`,
-`-TripSeed`, `-ExploreSeed`, `-PointsSeed`, `-FinanceSeed`, `-RecipeSeed`, `-TodoSeed`, `-TVListSeed` (each no-ops once its store has a record).
+`-TripSeed`, `-ExploreSeed`, `-PointsSeed`, `-FinanceSeed`, `-RecipeSeed`, `-TodoSeed`, `-MealSeed`, `-FantasySeed`, `-TVListSeed` (each no-ops once its store has a record).
 (The Points seed, like the others behind `CloudKitImportGate`, waits up to 60 s on a simulator.) Seeders run from the module
 root view's `.task`, so nothing happens until the module is opened. `-WeatherStub YES` injects
 `StubWeatherProvider` at the app root — the only way to see weather on a simulator today. `-CloudSyncRefreshAfter <seconds>` runs one Refresh from iCloud after launch and prints its outcome.
@@ -560,9 +560,9 @@ answer becomes "I can only answer from this report's figures." plus the nearest 
 `TVEpisodeRefresher`). Before it, episode lists were fetched only when a show was added, so nothing new ever arrived.
 
 - **Local notifications share iOS's 64 pending per app**, and it drops the furthest silently: Finance's month
-  reminder holds 12, TV at most 40 (`maximumAlerts`), Recipes at most 8 (`RecipeAlertPlanner.maximumPending`). Anything
+  reminder holds 12, TV at most 40 (`maximumAlerts`), Recipes at most 8 (`RecipeAlertPlanner.maximumPending`), Points and Meals **one repeating request each**: 62 of 64. Anything
   new that schedules ahead has to fit beside them, and a reschedule removes only its own prefix (`tv.newEpisode.`,
-  `finance.monthStart.`, `recipes.timer.`, `recipes.nightBefore.`).
+  `finance.monthStart.`, `recipes.timer.`, `recipes.nightBefore.`, `points.monthStart.`, `meals.planWeek.`).
 - A reminder carries `SharedChangeNotifications.reminderUserInfoKey`: Core's delegate still routes its tap (module
   `tv`, destination `tv.upnext`, which `EpisodeAlertsRoot` turns into the Up Next tab) and holds it back while TV is on
   screen, but never logs it in `SharedChangeActivityLog`, which Notification Status reads as the shared-change pipeline.
@@ -631,6 +631,26 @@ All in `Packages/TodoTracker`; every change goes through `TodoDesk`. Two new Cor
   there's no room left between them, and a move to where a to-do already is saves nothing.
 - Dragging on the Mac needs `com.bhavikjain.trackers.todo-item` under `UTExportedTypeDeclarations` in `project.yml`, like
   Trips' stops. Undeclared, a drop silently never matches.
+
+## Meals and Fantasy
+
+`Packages/MealTracker` (changes go through `MealDesk`, share root `SharedMealPlanner`) and `Packages/FantasyTracker`
+(`FantasyDesk`, share root `SharedFantasyLeague`). Four and five new Core Data entities — **they need the Console
+ritual** before any TestFlight build, as do Trips' `SharedTripTask`, `SharedTripWish` and `SharedTripWishList`.
+
+- **Nobody's real names, meals or league go in this public repo.** Both read a pasted note (`MealPaste`,
+  `FantasyNote`), so the real ones get in through the app; the tests on real notes are gated (README → Tests).
+- **A meal is one record for some people at one slot**, its eaters encoded on it (key plus the name they had). No eaters
+  means everyone the slot's other meals don't name. Someone removed is dropped from a meal unless they were the only
+  one on it: read as "no eaters", their lunch became the whole household's.
+- Copies made by two devices (a meal, a member, a week's winner) are shown or folded on read and edited together,
+  never deleted to tidy up.
+- **Fantasy amounts are whole cents and nil means unknown**, never $0: a season with no known buy-in or prize stays out
+  of all-time money. The champion's prize is worked out (pot, less weekly and runner-up prizes), not stored.
+- On screen Trips has two kinds of ideas. "Ideas" are a trip's stops with no day (the sentinel above); **"Trip Ideas" are
+  `SharedTripWish`**, trips with no dates, on a `SharedTripWishList` that is Trips' second share root beside the trip (both are
+  registered with `ShareAcceptRouter` and named in the notifier table). What's left to arrange is a card on Plan
+  (`TripTasksCard`) and not a seventh face: six is all an iPhone's segmented control holds.
 
 ## Known-stale things in the tree
 

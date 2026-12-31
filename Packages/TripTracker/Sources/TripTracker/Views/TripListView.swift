@@ -20,8 +20,14 @@ struct TripListView: View {
         predicate: NSPredicate(format: "isArchived == YES")
     )
     private var archived: FetchedResults<SharedTrip>
+    @FetchRequest(sortDescriptors: [NSSortDescriptor(keyPath: \SharedTripWish.sortOrder, ascending: true)])
+    private var wishes: FetchedResults<SharedTripWish>
+    @FetchRequest(sortDescriptors: []) private var wishLists: FetchedResults<SharedTripWishList>
 
     @State private var showingAdd = false
+    @State private var showingAddWish = false
+    /// The Mac grid's opened group of trip ideas; the phone's rows push theirs.
+    @State private var openedLength: TripLength?
     @State private var pendingDelete: SharedTrip?
     @State private var showingArchived = false
     @Environment(\.moduleLayout) private var layout
@@ -47,16 +53,22 @@ struct TripListView: View {
             .navigationTitle("Trips")
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
-                    Button {
-                        showingAdd = true
+                    Menu {
+                        Button("New Trip", systemImage: "suitcase") { showingAdd = true }
+                        if canAddWish(to: wishLists, in: container) {
+                            Button("New Trip Idea", systemImage: "lightbulb") { showingAddWish = true }
+                        }
                     } label: {
                         Image(systemName: "plus")
                     }
-                    .accessibilityLabel("New trip")
+                    .accessibilityLabel("Add")
                 }
             }
             .sheet(isPresented: $showingAdd) {
                 TripEditorView(trip: nil)
+            }
+            .sheet(isPresented: $showingAddWish) {
+                TripWishEditorView(wish: nil)
             }
             .navigationDestination(for: SharedTrip.self) { trip in
                 TripDetailView(trip: trip)
@@ -74,26 +86,20 @@ struct TripListView: View {
                     pendingDelete = nil
                 }
             } message: {
-                Text("Its plan, flights and codes are deleted with it, on every device. Archive it instead to keep them.")
+                Text("Its plan, flights, codes and to-dos are deleted with it, on every device. Archive it instead to keep them.")
             }
         }
     }
 
     @ViewBuilder
     private func content(groups: TripGroups, now: Date) -> some View {
-        if groups.isEmpty && archived.isEmpty {
-            ContentUnavailableView {
-                Label("No trips", systemImage: "suitcase")
-            } description: {
-                Text("Add a trip and plan its days, pin its places and keep its booking codes in one place.")
-            } actions: {
-                Button("Add Trip") { showingAdd = true }
-                    .primaryActionStyle(tint: TripTrackerModule.accent.color)
-            }
-            .scrollsForRefresh()
-        } else if layout == .sidebar {
+        let shelf = TripWishShelf(wishes)
+        let hasNoTrips = groups.isEmpty && archived.isEmpty
+        if layout == .sidebar {
             MacTripsGrid(
                 groups: groups,
+                wishes: shelf,
+                addTrip: hasNoTrips ? { showingAdd = true } : nil,
                 archivedCount: archived.count,
                 now: now,
                 open: { onOpen?($0) },
@@ -103,11 +109,20 @@ struct TripListView: View {
                     try? modelContext.saveIfNeeded()
                 },
                 delete: { pendingDelete = $0 },
-                showArchived: { showingArchived = true }
+                showArchived: { showingArchived = true },
+                openWishes: { openedLength = $0 }
             )
+            .navigationDestination(item: $openedLength) { TripWishListView(length: $0) }
             .navigationDestination(isPresented: $showingArchived) { ArchivedTripsView() }
         } else {
             List {
+                if hasNoTrips {
+                    Section {
+                        NoTripsView { showingAdd = true }
+                            .frame(maxWidth: .infinity)
+                            .listRowBackground(Color.clear)
+                    }
+                }
                 if !groups.inProgress.isEmpty {
                     Section {
                         ForEach(groups.inProgress) { trip in
@@ -128,6 +143,21 @@ struct TripListView: View {
                         }
                     }
                 }
+                Section {
+                    ForEach(shelf.groups) { group in
+                        NavigationLink(value: group.length) { TripWishGroupRow(group: group) }
+                    }
+                } header: {
+                    HStack {
+                        Text("Trip Ideas")
+                        Spacer()
+                        ShareTripWishesButton()
+                            .labelStyle(.iconOnly)
+                            .font(.body)
+                    }
+                } footer: {
+                    TripWishSharingNote(explains: false)
+                }
                 if !groups.finished.isEmpty {
                     Section("Finished") {
                         ForEach(groups.finished) { trip in
@@ -145,6 +175,7 @@ struct TripListView: View {
                     }
                 }
             }
+            .navigationDestination(for: TripLength.self) { TripWishListView(length: $0) }
         }
     }
 
@@ -187,6 +218,22 @@ struct TripListView: View {
     private func canEdit(_ trip: SharedTrip) -> Bool {
         guard let container else { return true }
         return SharingStatusResolver.canEdit(trip, in: container)
+    }
+}
+
+/// Above the trip ideas while there isn't a trip yet, archived ones included.
+struct NoTripsView: View {
+    let add: () -> Void
+
+    var body: some View {
+        ContentUnavailableView {
+            Label("No trips", systemImage: "suitcase")
+        } description: {
+            Text("Add a trip and plan its days, pin its places and keep its booking codes in one place.")
+        } actions: {
+            Button("Add Trip", action: add)
+                .primaryActionStyle(tint: TripTrackerModule.accent.color)
+        }
     }
 }
 
@@ -318,6 +365,9 @@ struct UpcomingTripRow: View {
                     .joined(separator: " · "))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
+                TripToArrangeLabel(trip: trip, now: now)
+                    .font(.caption)
+                    .foregroundStyle(TripTrackerModule.accent.color)
                 if trip.hasCoordinate, let from = TripForecast.availableFrom(for: dates, asOf: now) {
                     Text("Forecast from \(from.formatted(.dateTime.day().month(.abbreviated)))")
                         .font(.caption)

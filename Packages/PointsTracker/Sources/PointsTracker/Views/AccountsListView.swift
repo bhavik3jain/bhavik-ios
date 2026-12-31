@@ -13,10 +13,15 @@ struct AccountsListView: View {
     @AppStorage("points.grouping") private var groupingRaw = PointsGrouping.owner.rawValue
     @State private var showingAdd = false
     @State private var opened: SharedPointsAccount?
+    @State private var updating: SharedPointsAccount?
     @Environment(\.moduleLayout) private var layout
 
     private var grouping: PointsGrouping { PointsGrouping(rawValue: groupingRaw) ?? .owner }
     private var sections: [PointsSection] { PointsSummary.sections(accounts, by: grouping) }
+    /// Only those this person can update; a view-only partner has nothing to do.
+    private var due: [SharedPointsAccount] {
+        PointsMonthCheck.due(accounts).filter { canEdit($0, in: container) }
+    }
     private var expiring: [SharedPointsAccount] { PointsSummary.expiringSoon(accounts) }
 
     var body: some View {
@@ -33,7 +38,7 @@ struct AccountsListView: View {
                     }
                     .scrollsForRefresh()
                 } else if layout == .sidebar {
-                    MacAccountsView(accounts: accounts) { opened = $0 }
+                    MacAccountsView(accounts: accounts, due: Set(due.map(\.objectID)), confirm: confirm, update: { updating = $0 }) { opened = $0 }
                 } else {
                     List {
                         Section {
@@ -45,6 +50,18 @@ struct AccountsListView: View {
                             .pickerStyle(.segmented)
                             .listRowBackground(Color.clear)
                             .listRowInsets(EdgeInsets())
+                        }
+
+                        if !due.isEmpty {
+                            Section {
+                                ForEach(due) { account in
+                                    DueAccountRow(account: account, confirm: { confirm(account) }) { updating = account }
+                                }
+                            } header: {
+                                Text("Not updated this month")
+                            } footer: {
+                                Text("Tap one to enter its balance, or Same if it hasn't changed.")
+                            }
                         }
 
                         if !expiring.isEmpty {
@@ -95,7 +112,13 @@ struct AccountsListView: View {
             .sheet(isPresented: $showingAdd) {
                 AccountEditorView(account: nil)
             }
+            .sheet(item: $updating) { UpdateBalanceView(account: $0) }
         }
+    }
+
+    private func confirm(_ account: SharedPointsAccount) {
+        withAnimation { account.confirmBalance() }
+        try? context.saveIfNeeded()
     }
 
     private func row(for account: SharedPointsAccount, showsOwner: Bool) -> some View {
@@ -113,6 +136,44 @@ struct AccountsListView: View {
             context.delete(source[index])
         }
         try? context.saveIfNeeded()
+    }
+}
+
+/// An account not looked at yet this month: a tap enters its new balance, the
+/// button says it's still the same.
+struct DueAccountRow: View {
+    @ObservedObject var account: SharedPointsAccount
+    let confirm: () -> Void
+    let update: () -> Void
+
+    var body: some View {
+        // Deleted by a partner while on screen: reading it would crash.
+        if !account.isDeleted, account.managedObjectContext != nil {
+            let name = account.displayName.isEmpty ? "Untitled" : account.displayName
+            HStack(spacing: 12) {
+                Button(action: update) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(name)
+                            .fontWeight(.semibold)
+                            .lineLimit(1)
+                        Text("\(account.balance.formatted()) \(account.kind.unit.abbreviation) · \(account.balanceUpdatedAt.formatted(.dateTime.day().month(.abbreviated)))")
+                            .font(.caption)
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Enters a new balance")
+
+                Button("Same", action: confirm)
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .tint(PointsTrackerModule.accent.color)
+                    .accessibilityLabel("\(name) is unchanged")
+            }
+        }
     }
 }
 

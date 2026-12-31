@@ -65,4 +65,16 @@ public extension EnvironmentValues {
     /// views read `\.managedObjectContext`, re-scoped by
     /// `TodoTrackerModule.rootView(context:container:section:)`.
     @Entry var todoManagedObjectContext: NSManagedObjectContext?
+
+    /// Meals' Core Data context, for the app shell's own top-level use
+    /// (`HomeView`'s line and peek, `AppSettingsView`'s counts). Meals' own
+    /// views read `\.managedObjectContext`, re-scoped by
+    /// `MealTrackerModule.rootView(context:container:section:)`.
+    @Entry var mealsManagedObjectContext: NSManagedObjectContext?
+
+    /// Fantasy's Core Data context, for the app shell's own top-level use
+    /// (`HomeView`'s line and peek, `AppSettingsView`'s counts). Fantasy's own
+    /// views read `\.managedObjectContext`, re-scoped by
+    /// `FantasyTrackerModule.rootView(context:container:section:)`.
+    @Entry var fantasyManagedObjectContext: NSManagedObjectContext?
 }
