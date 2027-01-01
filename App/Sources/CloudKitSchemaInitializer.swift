@@ -2,8 +2,10 @@
 import CloudKit
 import CoreData
 import ExploreTracker
+import FantasyTracker
 import FinanceTracker
 import FuelTracker
+import MealTracker
 import PointsTracker
 import RecipeTracker
 import SwiftData
@@ -104,7 +106,7 @@ enum CloudKitSchemaInitializer {
     }
 
     /// The modules on Core Data — the three that moved off SwiftData, plus
-    /// Points, Finance, Recipes, To-Do and TV's watch lists — built fresh, never the instances the app's own containers hold.
+    /// Points, Finance, Recipes, To-Do, Meals, Fantasy and TV's watch lists — built fresh, never the instances the app's own containers hold.
     @MainActor
     static func coreDataModels() -> [CoreDataModel] {
         [
@@ -116,6 +118,8 @@ enum CloudKitSchemaInitializer {
             CoreDataModel(name: "TVListSchema", model: TVListModel.make()),
             CoreDataModel(name: "RecipeSchema", model: RecipeModel.make()),
             CoreDataModel(name: "TodoSchema", model: TodoModel.make()),
+            CoreDataModel(name: "MealSchema", model: MealModel.make()),
+            CoreDataModel(name: "FantasySchema", model: FantasyModel.make()),
         ]
     }
 

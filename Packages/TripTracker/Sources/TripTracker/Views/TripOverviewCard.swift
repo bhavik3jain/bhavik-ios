@@ -178,6 +178,7 @@ struct TripOverviewCard: View {
                     counted(plan.stops, "stop"),
                     counted(plan.ideas, "idea"),
                     plan.flights > 0 ? counted(plan.flights, "flight") : "",
+                    TripOverview.toArrange(for: trip, asOf: now) ?? "",
                 ]
                 .filter { !$0.isEmpty }
                 .joined(separator: " · ")

@@ -1,20 +1,22 @@
 # Multitrack
 
-A personal app with ten self-contained tracker modules behind one home screen. Ships to iPhone
+A personal app with twelve self-contained tracker modules behind one home screen. Ships to iPhone
 through TestFlight; also builds for the Mac.
 
 | Module | What it does |
 | --- | --- |
-| Trips | Plan a trip day by day — itinerary, flights, bookings and door codes — with a map, the forecast, and a PDF itinerary to share; undecided ideas wait off the calendar, ranked by how far they are from you or a day's plan; Review Plan flags overlaps, tight walks, busy days and rain on outdoor plans with one-tap fixes, and on Apple Intelligence devices writes a short review and suggests real nearby places, on the device; Split shares the trip's costs with the people it's shared with (and anyone without the app) — equally, by amount, shares or percent, in any currency — and Settle Up suggests a short list of payments to square up |
+| Trips | Plan a trip day by day — itinerary, flights, bookings and door codes — with a map, the forecast, and a PDF itinerary to share; undecided ideas wait off the calendar, ranked by how far they are from you or a day's plan; Review Plan flags overlaps, tight walks, busy days and rain on outdoor plans with one-tap fixes, and on Apple Intelligence devices writes a short review and suggests real nearby places, on the device; a list of what's still to arrange sits on top of the plan, and Trip Ideas keeps places to go one day (quick, weekend or long) until they become a trip; Split shares the trip's costs with the people it's shared with (and anyone without the app) — equally, by amount, shares or percent, in any currency — and Settle Up suggests a short list of payments to square up |
 | Explore | Keep guides of places to eat, see and do in an area, mark them tried and rated, and see how far away they are |
 | Gym | Log workouts set by set, weight × reps or distance and time for cardio, with last time's figures beside each set and one tap to repeat them; add your own exercises, save routines, correct a finished workout, track per-exercise progress |
 | TV | Track shows, episodes and films, with a catch-up backlog and an upcoming-episode schedule, and keep watch lists with someone — share a list and either of you can add to it, tick things off as watched together, or copy a title into your own library |
 | Fuel | Log fill-ups per vehicle, track MPG and cost, import a Fuelly CSV export |
 | Orders | Track FedEx, UPS and USPS deliveries, with an in-app browser for the ones that can't be read automatically |
-| Points | Track credit card, hotel and airline points for everyone in the household, with balance history, expiry warnings, and sharing with a partner |
+| Points | Track credit card, hotel and airline points for everyone in the household, with balance history, expiry warnings, a reminder on the 1st to update them, and sharing with a partner |
 | Finance | Track net worth month by month — balances, cards, loans, gold and silver, spending and budgets — shared with a partner, live gold and silver prices, and an Export to Numbers on the Mac that fills the old Numbers sheet; every month (and every year) has a report, a web page built on the device that shares as .html or PDF, and on Apple Intelligence devices a written review of what went well, what to watch and what to try next, with one-tap fixes and "Ask about September"; tick a card's charges off against its statement, and verified rows come out filled on the sheet |
 | Recipes | Keep recipes the way you write them down: the note is kept word for word and shown by pan, pot and bowl, with amounts in bold and times as timers; cook from one by ticking off what to take out, then a line at a time, in large type with the screen kept on and timers that ring with the app closed; get reminded the evening before when something has to soak overnight; and share the whole cookbook with a partner |
 | To-Do | Plan the week a day at a time, with anything not done by its day showing as overdue under Today; keep undated to-dos in At Some Point and move them into a day (and back) when there's time; and share the whole list with a partner |
+| Meals | Plan lunch and dinner a week at a time, Sunday to Saturday, with something different for anyone who isn't having what everyone else is; keep a list of ideas (paste one in from Notes), see when each was last eaten, look back at earlier weeks, get a nudge on Saturday to plan the next one, and share it all |
+| Fantasy | Run a fantasy football league's money: buy-ins, each week's winner and whether they've been paid, the champion's share, the end-of-season message, and all-time records — with years of it read out of a pasted note |
 
 Each tracker is its own local Swift package so the modules stay independent and can be developed —
 or removed — without disturbing the others.
@@ -62,6 +64,8 @@ Packages/
   FinanceTracker/ Household, accounts, monthly balances, metals, card transactions, budgets, month JSON
   RecipeTracker/  Cookbook, recipes kept as typed, note parser, cooking mode, timers, night-before reminders
   TodoTracker/    To-dos by day of the week, overdue, the undated At Some Point list
+  MealTracker/    Weekly lunches and dinners, who's having what, ideas, past weeks, the pasted-list reader
+  FantasyTracker/ League, seasons, buy-ins, weekly winners, payouts, records, the pasted-note reader
 scripts/
   finance/        Mac-only Python (uv, Numbers): month JSON <-> the Numbers sheet, "Export Finance to Numbers"; see its README
 .github/workflows/
@@ -110,9 +114,9 @@ reinstalling the app. Two constraints this places on the models, both enforced b
 
 Breaking either one fails at launch when the container loads, not at compile time.
 
-Trips, Explore, Fuel, Points, Finance, Recipes and To-Do are the exception: they use hand-built Core Data models
+Trips, Explore, Fuel, Points, Finance, Recipes, To-Do, Meals and Fantasy are the exception: they use hand-built Core Data models
 (`TripModel`, `GuideModel`, `FuelModel`, `PointsModel`, `FinanceModel`, `RecipeModel`,
-`TodoModel`) on their own `NSPersistentCloudKitContainer`s,
+`TodoModel`, `MealModel`, `FantasyModel`) on their own `NSPersistentCloudKitContainer`s,
 so their data can be shared with another iCloud account through a `CKShare`. In Points the shared
 root is the household, so sharing it shares everyone in it — people, accounts and balance history.
 Once you accept a partner's share, new people and accounts you add go into that shared household.
@@ -120,7 +124,9 @@ Finance works the same way: its household (`SharedFinanceHousehold`) is the shar
 shares every owner, account, month, metal item and transaction in it. So does Recipes: the share root is
 the cookbook (`SharedCookbook`), with every recipe, way of making it and time it was cooked.
 And To-Do: the share root is the list (`SharedTodoList`), so sharing it shares every to-do, both the week
-and At Some Point.
+and At Some Point. Meals' is the planner (`SharedMealPlanner`: every week, person and idea) and Fantasy's the
+league (`SharedFantasyLeague`: every season and everyone in it). Trips has two: each trip, and the list
+of Trip Ideas (`SharedTripWishList`), which shares every idea at once and no trip.
 TV is half and half: its library (shows, episodes, films) stays in SwiftData and is never shared, but
 its watch lists live in a Core Data store of their own (`TVListModel`, `TVListStore`) whose share root
 is one list (`SharedWatchList`), so sharing a list shares every title on it and lets the other person
@@ -147,7 +153,7 @@ CloudKit then syncs that to everyone on the trip. They also show ideas as ordina
 anyone adds ideas to a shared trip, make sure every device on it has updated its TestFlight build.
 
 **Notifications about shared changes.** When someone you share a trip, vehicle, guide, household,
-watch list, cookbook or to-do list with changes it, the app posts a local notification ("Saloni added Gelato at Giolitti to Day 3"),
+watch list, cookbook, to-do list, meal plan or fantasy league with changes it, the app posts a local notification ("Saloni added Gelato at Giolitti to Day 3"),
 one per shared item per burst of edits; tapping it opens that tracker. Core's `SharedChangeNotifier`
 reads each Core Data container's persistent history after every remote change, keeps only what the
 CloudKit mirroring delegate imported (this device's own saves carry the `app` transaction author),
@@ -162,7 +168,7 @@ share or accept a share, or from that switch — never at launch. The honest lim
 - So iCloud also sends an alert of its own, shown by the system with the app not running at all
   (Core's `SharedChangeServerAlerts`). It's a CloudKit subscription whose text is fixed when it's
   saved, so it can't say who or what: the owner of a share gets "Rome & Amalfi was updated" (one
-  record-zone subscription per shared trip, vehicle, guide, household, cookbook or to-do list, reworded when it's renamed);
+  record-zone subscription per shared trip, vehicle, guide, household, cookbook, to-do list, meal plan or league, reworded when it's renamed);
   someone it's shared *with* gets "Something shared with you was updated", because the shared
   database only accepts one subscription for everything in it. Tapping one opens its tracker (the
   participant's only when everything shared with them is in one tracker). When the app posts its own
@@ -337,6 +343,8 @@ All debug-only, and inert unless passed (Product → Scheme → Edit Scheme → 
 | `-FinanceSeed YES` | Adds a sample household with accounts, cards, metals, budgets and twelve months — eleven finished with spending, the current one open — set up to trip most of the report's findings (does nothing if any household has data) |
 | `-RecipeSeed YES` | Adds twelve made-up recipes, one for each shape a note comes in, two with two ways of making them and three cooked lately (does nothing if any recipe exists) |
 | `-TodoSeed YES` | Adds fourteen made-up to-dos: two overdue, the rest over today, this week, next week and At Some Point (does nothing if any to-do exists) |
+| `-MealSeed YES` | Adds a made-up household of four, three past weeks, this one part-planned and about 25 ideas (does nothing if there's already a plan) |
+| `-FantasySeed YES` | Adds a made-up league of ten with three finished seasons and one under way (does nothing if any season exists) |
 | `-FinanceAdvisorStub YES` | A made-up month reviewer in place of Apple Intelligence, for Finance's review and Ask on a simulator |
 | `-FinanceAdvisorProbe YES` | Seeds an in-memory household and prints Finance's month check, the brief the model sees, a streamed review from the real on-device model, Ask answers and the year in review, and writes both HTML reports to Caches; add `-FinanceAdvisorProbeQuit YES` to quit after |
 | `-FinanceOpenReport YES` | Once Finance is opened (after the seed), presents the report for the month the Summary headlines |
@@ -356,7 +364,11 @@ Each module carries its own suite. Run one the way CI does:
 cd Packages/FuelTracker && xcodebuild test -scheme FuelTracker -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
 ```
 
-Swap in `Core`, `GymTracker`, `TVTracker`, `ParcelTracker`, `TripTracker`, `ExploreTracker`, `PointsTracker`, `FinanceTracker`, `RecipeTracker` or `TodoTracker` for the others.
+Swap in `Core`, `GymTracker`, `TVTracker`, `ParcelTracker`, `TripTracker`, `ExploreTracker`, `PointsTracker`, `FinanceTracker`, `RecipeTracker`, `TodoTracker`, `MealTracker` or `FantasyTracker` for the others.
+
+Two tests read a real note and skip by name without one: `TEST_RUNNER_MEAL_IDEAS_FILE=<path>` (Meals, a pasted
+list of ideas) and `TEST_RUNNER_FANTASY_NOTES_FILE=<path>` (Fantasy, a pasted league note). Keep both files out of
+the repo, which is public.
 
 The TV suite also carries tests that hit the real TMDB API. They are skipped by default and report
 *why* they skipped, so a missing key can never read as a pass. To run them, put a key in a file and
@@ -402,7 +414,7 @@ container — so the two see the same data. The hub is a `NavigationSplitView`: 
 on an Overview of every tracker, then lists the trackers, with the open one's sections (or Trips'
 trips) nested under it — the Mac has no tab bars. iCloud status and Refresh (`⌘R`) sit at the foot
 of the sidebar, Settings is its own window (`⌘,`), and `⌘0`–`⌘9` (the Trackers menu) jump to the
-Overview or one of the first nine trackers; a tenth is in the menu without a key. Modules learn they are in the sidebar from Core's `moduleLayout` environment
+Overview or one of the first nine trackers; any after that are in the menu without a key. Modules learn they are in the sidebar from Core's `moduleLayout` environment
 value, so no feature package contains a platform check.
 
 Platform differences inside a module are handled in `Packages/Core/Sources/Core/MacCompat.swift`,

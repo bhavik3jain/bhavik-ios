@@ -1,7 +1,7 @@
 import CoreData
 import Foundation
 
-/// Builds the Core Data model behind Trips' six entities, by hand rather than
+/// Builds the Core Data model behind Trips' eight entities, by hand rather than
 /// a `.xcdatamodeld` — this repo's convention is hand-written, diffable,
 /// comment-heavy Swift, and a `.xcdatamodeld` is an opaque plist directory that
 /// does neither.
@@ -21,6 +21,9 @@ import Foundation
 /// | `SharedBooking`         | `SharedBooking`        |
 /// | `SharedTripExpense`     | `SharedTripExpense`    |
 /// | `SharedTripPerson`      | `SharedTripPerson`     |
+/// | `SharedTripTask`        | `SharedTripTask`       |
+/// | `SharedTripWish`        | `SharedTripWish`       |
+/// | `SharedTripWishList`    | `SharedTripWishList`   |
 ///
 /// The Swift class name and the entity name are independent
 /// (`NSEntityDescription.managedObjectClassName` vs `.name`) — nothing requires
@@ -51,6 +54,9 @@ public enum TripModel {
         static let booking = "SharedBooking"
         static let expense = "SharedTripExpense"
         static let person = "SharedTripPerson"
+        static let task = "SharedTripTask"
+        static let wish = "SharedTripWish"
+        static let wishList = "SharedTripWishList"
     }
 
     @MainActor
@@ -80,6 +86,18 @@ public enum TripModel {
         let person = NSEntityDescription()
         person.name = EntityName.person
         person.managedObjectClassName = NSStringFromClass(SharedTripPerson.self)
+
+        let task = NSEntityDescription()
+        task.name = EntityName.task
+        task.managedObjectClassName = NSStringFromClass(SharedTripTask.self)
+
+        let wish = NSEntityDescription()
+        wish.name = EntityName.wish
+        wish.managedObjectClassName = NSStringFromClass(SharedTripWish.self)
+
+        let wishList = NSEntityDescription()
+        wishList.name = EntityName.wishList
+        wishList.managedObjectClassName = NSStringFromClass(SharedTripWishList.self)
 
         trip.properties = [
             string("title", default: ""),
@@ -183,6 +201,37 @@ public enum TripModel {
             date("updatedAt"),
         ]
 
+        task.properties = [
+            string("title", default: ""),
+            string("kindRaw", default: TripTaskKind.other.rawValue),
+            string("notes", default: ""),
+            string("link", default: ""),
+            // A day as text, "2026-12-28", never a date — see `TripDay`.
+            string("dueKey", default: ""),
+            date("completedAt"),
+            fraction("sortOrder", default: 0),
+            date("createdAt", optional: false, default: .now),
+        ]
+
+        // On no trip, as none exists yet: its list below is what's shared.
+        wish.properties = [
+            string("title", default: ""),
+            string("destination", default: ""),
+            double("latitudeNumber"),
+            double("longitudeNumber"),
+            string("lengthRaw", default: TripLength.weekend.rawValue),
+            string("notes", default: ""),
+            string("link", default: ""),
+            fraction("sortOrder", default: 0),
+            date("createdAt", optional: false, default: .now),
+        ]
+
+        // The second share root here, beside the trip.
+        wishList.properties = [
+            string("name", default: ""),
+            date("createdAt", optional: false, default: .now),
+        ]
+
         // MARK: Relationships
         //
         // Every to-many/to-one pair below needs its `inverseRelationship` set on
@@ -196,15 +245,20 @@ public enum TripModel {
         let (bookings, bookingTrip) = toManyPair(name: "bookings", inverseName: "trip", from: trip, to: booking)
         let (expenses, expenseTrip) = toManyPair(name: "expenses", inverseName: "trip", from: trip, to: expense)
         let (people, personTrip) = toManyPair(name: "people", inverseName: "trip", from: trip, to: person)
+        let (tasks, taskTrip) = toManyPair(name: "tasks", inverseName: "trip", from: trip, to: task)
+        let (wishes, wishOwner) = toManyPair(name: "wishes", inverseName: "list", from: wishList, to: wish)
 
-        trip.properties += [items, flights, bookings, expenses, people]
+        trip.properties += [items, flights, bookings, expenses, people, tasks]
         item.properties += [itemTrip]
         flight.properties += [flightTrip]
         booking.properties += [bookingTrip]
         expense.properties += [expenseTrip]
         person.properties += [personTrip]
+        task.properties += [taskTrip]
+        wishList.properties += [wishes]
+        wish.properties += [wishOwner]
 
-        model.entities = [trip, item, flight, booking, expense, person]
+        model.entities = [trip, item, flight, booking, expense, person, task, wish, wishList]
         return model
     }
 
@@ -243,6 +297,14 @@ public enum TripModel {
         // Int64 so it matches Swift's `Int` bit for bit on every platform this
         // app ships on.
         attribute.attributeType = .integer64AttributeType
+        attribute.isOptional = false
+        attribute.defaultValue = value
+        return attribute
+    }
+
+    /// A `sortOrder` that can go between two others — see `TripOrder`.
+    private static func fraction(_ name: String, default value: Double) -> NSAttributeDescription {
+        let attribute = double(name)
         attribute.isOptional = false
         attribute.defaultValue = value
         return attribute

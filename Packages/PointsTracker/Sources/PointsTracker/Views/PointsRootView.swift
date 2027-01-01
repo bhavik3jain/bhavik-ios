@@ -20,6 +20,8 @@ struct PointsRootView: View {
             }
         }
         .tint(PointsTrackerModule.accent.color)
+        // Apart from the seeding below, which returns early when not asked for.
+        .task { await PointsMonthReminder.reschedule() }
         #if DEBUG
         .task {
             guard PointsDebugSeed.isRequested else { return }

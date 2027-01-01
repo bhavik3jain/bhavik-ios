@@ -9,6 +9,9 @@ struct PickedPlace: Equatable {
     var address: String
     var latitude: Double?
     var longitude: Double?
+
+    /// "Rome, Italy", as a trip or an idea keeps it.
+    var destination: String { [name, address].filter { !$0.isEmpty }.joined(separator: ", ") }
 }
 
 /// Type-ahead place search over `MKLocalSearchCompleter`.

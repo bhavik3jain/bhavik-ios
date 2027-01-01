@@ -86,7 +86,10 @@ private let now = calendar.date(from: DateComponents(year: 2026, month: 9, day: 
 }
 
 @Test func theStubVariesFromDayToDay() async throws {
-    let days = try await StubWeatherProvider().daily(latitude: 40.71, longitude: -74.0, from: .now, to: Calendar.current.date(byAdding: .day, value: 1, to: .now)!)
+    // Fixed days: the stub goes by the day of the year, and 31 December (365)
+    // and 1 January (1) share a symbol, so with `.now` this failed once a year.
+    let start = Calendar.current.date(from: DateComponents(year: 2026, month: 6, day: 10))!
+    let days = try await StubWeatherProvider().daily(latitude: 40.71, longitude: -74.0, from: start, to: Calendar.current.date(byAdding: .day, value: 1, to: start)!)
     #expect(days.count == 2)
     #expect(days[0].symbolName != days[1].symbolName)
 }

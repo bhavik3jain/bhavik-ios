@@ -59,4 +59,16 @@ public extension EnvironmentValues {
     /// from `BhavikApp.init()`'s `todoContainer` and re-scoped by
     /// `TodoTrackerModule.rootView(context:container:section:)`.
     @Entry var todoPersistentContainer: NSPersistentCloudKitContainer?
+
+    /// Meals' own Core Data container — same reasoning as
+    /// `pointsPersistentContainer` above; its Share button needs it. Set from
+    /// `BhavikApp.init()`'s `mealsContainer` and re-scoped by
+    /// `MealTrackerModule.rootView(context:container:section:)`.
+    @Entry var mealsPersistentContainer: NSPersistentCloudKitContainer?
+
+    /// Fantasy's own Core Data container — same reasoning as
+    /// `pointsPersistentContainer` above; its Share button needs it. Set from
+    /// `BhavikApp.init()`'s `fantasyContainer` and re-scoped by
+    /// `FantasyTrackerModule.rootView(context:container:section:)`.
+    @Entry var fantasyPersistentContainer: NSPersistentCloudKitContainer?
 }

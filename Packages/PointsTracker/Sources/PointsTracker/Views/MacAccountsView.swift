@@ -9,6 +9,10 @@ import SwiftUI
 /// phone's Person / Type grouping. Double-click (or Return) opens an account.
 struct MacAccountsView: View {
     let accounts: [SharedPointsAccount]
+    /// Those not updated yet this month that this person can update.
+    let due: Set<NSManagedObjectID>
+    let confirm: (SharedPointsAccount) -> Void
+    let update: (SharedPointsAccount) -> Void
     let open: (SharedPointsAccount) -> Void
 
     @State private var sortOrder = [KeyPathComparator(\SharedPointsAccount.balance, order: .reverse)]
@@ -62,10 +66,19 @@ struct MacAccountsView: View {
                 .width(min: 100, ideal: 130)
                 .alignment(.numeric)
                 TableColumn("Updated", value: \.balanceUpdatedAt) { account in
-                    Text(account.balanceUpdatedAt.formatted(.relative(presentation: .named)))
-                        .foregroundStyle(.secondary)
+                    let isDue = due.contains(account.objectID)
+                    HStack(spacing: 8) {
+                        Text(account.balanceUpdatedAt.formatted(.relative(presentation: .named)))
+                            .foregroundStyle(isDue ? Color.orange : Color.secondary)
+                        if isDue {
+                            Button("Same") { confirm(account) }
+                                .controlSize(.small)
+                                .help("The balance hasn't changed this month")
+                                .accessibilityLabel("\(account.displayName) is unchanged")
+                        }
+                    }
                 }
-                .width(min: 90, ideal: 110)
+                .width(min: 130, ideal: 170)
                 TableColumn("Expires", value: \.expirySortKey) { account in
                     if let expiresAt = account.expiresAt {
                         Text(expiresAt.formatted(.dateTime.month(.abbreviated).day().year()))
@@ -76,7 +89,11 @@ struct MacAccountsView: View {
             }
             // No blank striped rows filling the space under the last one.
             .tableRowBackgroundsPlain()
-            .contextMenu(forSelectionType: SharedPointsAccount.ID.self) { _ in
+            .contextMenu(forSelectionType: SharedPointsAccount.ID.self) { ids in
+                if let account = accounts.first(where: { ids.contains($0.id) }), due.contains(account.objectID) {
+                    Button("Update Balance", systemImage: "pencil") { update(account) }
+                    Button("Balance Unchanged", systemImage: "checkmark") { confirm(account) }
+                }
             } primaryAction: { ids in
                 if let id = ids.first, let account = accounts.first(where: { $0.id == id }) { open(account) }
             }

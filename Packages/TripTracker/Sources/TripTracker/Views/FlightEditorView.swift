@@ -29,7 +29,7 @@ struct FlightEditorView: View {
     /// own `onChange` doesn't take that for a hand edit and move the day again.
     @State private var movingWithDay = false
 
-    init(trip: SharedTrip, flight: SharedFlight?, day: Int) {
+    init(trip: SharedTrip, flight: SharedFlight?, day: Int, prefill: FlightPrefill? = nil) {
         self.trip = trip
         self.flight = flight
         let dates = trip.dates
@@ -47,6 +47,12 @@ struct FlightEditorView: View {
             _terminal = State(initialValue: flight.terminal)
             _confirmationCode = State(initialValue: flight.confirmationCode)
             _notes = State(initialValue: flight.notes)
+        } else if let prefill {
+            _airlineCode = State(initialValue: prefill.airlineCode)
+            _number = State(initialValue: prefill.number)
+            _originCode = State(initialValue: prefill.originCode)
+            _destinationCode = State(initialValue: prefill.destinationCode)
+            _notes = State(initialValue: prefill.notes)
         }
     }
 

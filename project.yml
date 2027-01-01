@@ -28,6 +28,10 @@ packages:
     path: Packages/RecipeTracker
   TodoTracker:
     path: Packages/TodoTracker
+  MealTracker:
+    path: Packages/MealTracker
+  FantasyTracker:
+    path: Packages/FantasyTracker
 
 targets:
   bhavik-ios:
@@ -85,6 +89,8 @@ targets:
       - package: FinanceTracker
       - package: RecipeTracker
       - package: TodoTracker
+      - package: MealTracker
+      - package: FantasyTracker
     info:
       path: App/Resources/Info.plist
       properties:
@@ -253,4 +259,8 @@ schemes:
         - package: RecipeTracker/RecipeTrackerTests
           parallelizable: true
         - package: TodoTracker/TodoTrackerTests
+          parallelizable: true
+        - package: MealTracker/MealTrackerTests
+          parallelizable: true
+        - package: FantasyTracker/FantasyTrackerTests
           parallelizable: true

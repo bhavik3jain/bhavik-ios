@@ -33,7 +33,7 @@ struct TripHomePeek: View {
                     ForEach(groups.upcoming.prefix(3)) { trip in
                         PeekRow(
                             trip.title,
-                            detail: [trip.destination, ItineraryFormat.dateRange(trip.dates)]
+                            detail: [trip.destination, ItineraryFormat.dateRange(trip.dates), TripOverview.toArrange(for: trip, asOf: now) ?? ""]
                                 .filter { !$0.isEmpty }
                                 .joined(separator: " · "),
                             value: TripOverview.countdown(days: trip.dates.daysUntilStart(asOf: now)),

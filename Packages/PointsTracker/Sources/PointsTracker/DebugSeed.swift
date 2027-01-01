@@ -32,8 +32,9 @@ public enum PointsDebugSeed {
             if let expiresInDays {
                 account.expiresAt = Date.now.addingTimeInterval(TimeInterval(expiresInDays) * 86_400)
             }
-            account.recordBalance(balance - 5_000, note: "Opening balance", asOf: .now.addingTimeInterval(-30 * 86_400))
-            account.recordBalance(balance)
+            account.recordBalance(balance - 5_000, note: "Opening balance", asOf: .now.addingTimeInterval(-40 * 86_400))
+            // The hotels are left waiting to be updated this month.
+            if kind != .hotel { account.recordBalance(balance) }
         }
         try? context.save()
     }

@@ -1,5 +1,7 @@
 import Core
 import FinanceTracker
+import MealTracker
+import PointsTracker
 import SwiftUI
 
 /// Settings' Notifications section: "Changes to shared items", plus one
@@ -19,7 +21,7 @@ import SwiftUI
 struct SharedChangeNotificationsSection: View {
     /// The trackers whose data can be shared — the Core Data ones, each
     /// with a `SharedChangeNotifier` started in `BhavikApp`.
-    static let modules: [SelectedModule] = [.trips, .explore, .fuel, .points, .finance, .tv, .recipes, .todo]
+    static let modules: [SelectedModule] = [.trips, .explore, .fuel, .points, .finance, .tv, .recipes, .todo, .meals, .fantasy]
 
     @AppStorage(SharedChangeNotifications.enabledKey) private var enabled = true
     @State private var authorized = false
@@ -54,7 +56,7 @@ struct SharedChangeNotificationsSection: View {
             if denied {
                 Text("Notifications are turned off for this app. Turn them on in the Settings app to hear when someone changes something you share.")
             } else {
-                Text("A notification when someone you share a trip, car, guide, household, watch list, cookbook or to-do list with changes it. iCloud sends a short alert even when the app is closed, to every device on your Apple Account; the app adds who changed what once it has downloaded the change, which may not be until you next open it.")
+                Text("A notification when someone you share a trip, your trip ideas, a car, guide, household, watch list, cookbook, to-do list, meal plan or league with changes it. iCloud sends a short alert even when the app is closed, to every device on your Apple Account; the app adds who changed what once it has downloaded the change, which may not be until you next open it.")
             }
         }
         .task { await refresh() }
@@ -101,20 +103,33 @@ private struct ModuleNotificationToggle: View {
     }
 }
 
-/// Finance's "fill in the month" reminder on the 1st. Its own section: it
-/// isn't about shared changes, and works with nothing shared at all. See
-/// `FinanceMonthReminder`.
-struct FinanceReminderSection: View {
-    @AppStorage(FinanceMonthReminder.enabledKey) private var enabled = true
+/// The trackers' own reminders, on this device only: Finance's and Points' on
+/// the 1st, Meals' on Saturday. Their own section: they aren't about shared
+/// changes, and work with nothing shared at all. See `FinanceMonthReminder`,
+/// `PointsMonthReminder` and `MealPlanReminder`.
+struct TrackerRemindersSection: View {
+    @AppStorage(FinanceMonthReminder.enabledKey) private var finance = true
+    @AppStorage(PointsMonthReminder.enabledKey) private var points = true
+    @AppStorage(MealPlanReminder.enabledKey) private var meals = true
 
     var body: some View {
         Section {
-            Toggle(isOn: $enabled) {
+            Toggle(isOn: $finance) {
                 Label("Monthly Finance reminder", systemImage: "calendar.badge.clock")
             }
-            .onChange(of: enabled) { Task { await FinanceMonthReminder.reschedule() } }
+            .onChange(of: finance) { Task { await FinanceMonthReminder.reschedule() } }
+            Toggle(isOn: $points) {
+                Label("Monthly Points reminder", systemImage: "star.circle")
+            }
+            .onChange(of: points) { Task { await PointsMonthReminder.reschedule() } }
+            Toggle(isOn: $meals) {
+                Label("Weekly meal plan reminder", systemImage: "fork.knife")
+            }
+            .onChange(of: meals) { Task { await MealPlanReminder.reschedule() } }
+        } header: {
+            Text("Reminders")
         } footer: {
-            Text("On the 1st of each month at 9 AM, a reminder to fill in that month's balances.")
+            Text("On the 1st of each month, Finance at 9 AM to fill in the month's balances and Points at 10 AM to update yours. On Saturdays at 10 AM, Meals to plan the week ahead.")
         }
     }
 }

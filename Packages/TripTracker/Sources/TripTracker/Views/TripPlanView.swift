@@ -56,9 +56,16 @@ struct TripPlanView: View {
         let forecast = TripForecast.byDay(weather, dates: dates, asOf: now)
         let showsWeather = forecast.contains { $0 != nil }
         let day = min(max(selectedDay, 0), dates.dayCount - 1)
+        let showsTasks = TripTaskCardState.of(
+            isEmpty: (trip.tasks ?? []).isEmpty,
+            phase: dates.phase(asOf: now),
+            canEdit: canEdit
+        ) != .hidden
 
         return ScrollViewReader { proxy in
             List {
+                tasksCard(now: now)
+                    .id(Self.tasksID)
                 ForEach(0..<dates.dayCount, id: \.self) { index in
                     let plan = DayPlan(trip: trip, dayIndex: index)
                     let upNext = plan.upNext(asOf: now)
@@ -116,9 +123,17 @@ struct TripPlanView: View {
                 }
                 .background(.bar)
             }
-            .onAppear { proxy.scrollTo(day, anchor: .top) }
+            // The first day is already at the top, under what's left to
+            // arrange, which scrolling to it would push out of sight.
+            .onAppear { if day > 0 { proxy.scrollTo(day, anchor: .top) } }
             .onChange(of: selectedDay) { _, newDay in
-                withAnimation { proxy.scrollTo(newDay, anchor: .top) }
+                withAnimation {
+                    if newDay == 0, showsTasks {
+                        proxy.scrollTo(Self.tasksID, anchor: .top)
+                    } else {
+                        proxy.scrollTo(newDay, anchor: .top)
+                    }
+                }
             }
             // A dragged idea lands on the day picked in the strip, the way
             // the phone's single day takes it.
@@ -140,6 +155,12 @@ struct TripPlanView: View {
         }
     }
 
+    private static let tasksID = "tasks"
+
+    private func tasksCard(now: Date) -> some View {
+        TripTasksCard(trip: trip, canEdit: canEdit, now: now) { present(.tasks) }
+    }
+
     /// The day an entry sits on, for the agenda's "Move to…" dialog, which
     /// has no single selected day to take it from.
     private static func dayIndex(of entry: DayPlan.Entry) -> Int {
@@ -159,6 +180,8 @@ struct TripPlanView: View {
         let showsWeather = forecast.contains { $0 != nil }
 
         return List {
+            tasksCard(now: now)
+
             Section {
                 DayStrip(dates: dates, forecast: forecast, selectedDay: $selectedDay, now: now)
                     .listRowInsets(EdgeInsets())
@@ -222,6 +245,9 @@ struct TripPlanView: View {
                 }
             }
         }
+        // The list starts right under the trip's header, and a card first in it
+        // sat flush against that. The day strip has room of its own above it.
+        .contentMargins(.top, layout == .tabs ? 12 : nil, for: .scrollContent)
         .modifier(PlanDropTarget(enabled: layout == .sidebar && canEdit, isTargeted: $isDropTargeted) { drags in
             let moved = withAnimation { ItineraryDrop.move(drags, toDay: day, in: trip) }
             guard moved else { return false }

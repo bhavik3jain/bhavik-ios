@@ -1,9 +1,11 @@
 import Core
 import CoreData
 import ExploreTracker
+import FantasyTracker
 import FinanceTracker
 import FuelTracker
 import GymTracker
+import MealTracker
 import ParcelTracker
 import PointsTracker
 import RecipeTracker
@@ -80,6 +82,13 @@ struct AppSettingsView: View {
     )
     private var todos: [SharedTodoItem] { todoFetch.results }
     private var doneTodos: [SharedTodoItem] { doneTodoFetch.results }
+    // Meals and Fantasy are Core Data too — same reasoning as Points' above.
+    @Environment(\.mealsManagedObjectContext) private var mealsContext
+    @StateObject private var mealFetch = ManagedObjectFetch<SharedMealEntry>(SharedMealEntry.fetchRequest())
+    @StateObject private var mealIdeaFetch = ManagedObjectFetch<SharedMealIdea>(SharedMealIdea.fetchRequest())
+    @Environment(\.fantasyManagedObjectContext) private var fantasyContext
+    @StateObject private var fantasySeasonFetch = ManagedObjectFetch<SharedFantasySeason>(SharedFantasySeason.fetchRequest())
+    @StateObject private var fantasyManagerFetch = ManagedObjectFetch<SharedFantasyManager>(SharedFantasyManager.fetchRequest())
 
     var body: some View {
         Form {
@@ -155,7 +164,7 @@ struct AppSettingsView: View {
 
             SharedChangeNotificationsSection()
 
-            FinanceReminderSection()
+            TrackerRemindersSection()
 
             AppleIntelligenceSection()
 
@@ -215,6 +224,16 @@ struct AppSettingsView: View {
             todoFetch.start(context: todoContext)
             doneTodoFetch.start(context: todoContext)
         }
+        .task(id: mealsContext) {
+            guard let mealsContext else { return }
+            mealFetch.start(context: mealsContext)
+            mealIdeaFetch.start(context: mealsContext)
+        }
+        .task(id: fantasyContext) {
+            guard let fantasyContext else { return }
+            fantasySeasonFetch.start(context: fantasyContext)
+            fantasyManagerFetch.start(context: fantasyContext)
+        }
     }
 
     /// "Whose, by default" in Finance reports: each name once, in order.
@@ -235,6 +254,8 @@ struct AppSettingsView: View {
         case .finance: "\(counted(financeOwners.count, "person", plural: "people")), \(counted(financeAccounts.count, "account"))"
         case .recipes: "\(counted(recipes.count, "recipe")), cooked \(counted(recipeCooks.count, "time"))"
         case .todo: "\(counted(todos.count, "to-do")), \(doneTodos.count) done"
+        case .meals: "\(counted(mealFetch.results.count, "meal")), \(counted(mealIdeaFetch.results.count, "idea"))"
+        case .fantasy: "\(counted(fantasySeasonFetch.results.count, "season")), \(counted(fantasyManagerFetch.results.count, "person", plural: "people"))"
         }
     }
 }
