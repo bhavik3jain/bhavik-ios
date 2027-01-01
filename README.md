@@ -71,7 +71,7 @@ scripts/
 .github/workflows/
   tests.yml       Runs on every push
   testflight.yml  Ships a build
-project.yml       XcodeGen project definition — two targets, iOS and macOS
+project.yml       XcodeGen project definition — iOS, macOS and the iOS widget (App/Widget)
 ```
 
 ## Credentials
@@ -230,6 +230,13 @@ that import to finish. It then says what actually happened: updated, nothing new
 CloudKit's error, or iCloud unavailable. "Last synced" is the latest import or export this session
 saw finish; it resets on relaunch. Run with `-com.apple.CoreData.CloudKitDebug 1` and filter the
 console on the `CloudSync` category to watch it.
+
+## Home Screen widget
+
+The Trackers widget (small, medium or large) shows up to four trackers: touch and hold it, then Edit
+Widget, to choose which. Tapping one opens it, except on a small widget showing several, which opens
+the app. The app hands the widget a week of details each time it leaves the screen, so a partner's
+change appears there once the app has been opened again.
 
 ## Importing
 

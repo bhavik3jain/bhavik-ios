@@ -33,8 +33,17 @@ packages:
   FantasyTracker:
     path: Packages/FantasyTracker
 
+targetTemplates:
+  # Only the iPhone app carries the widget. A template because its
+  # dependencies are added to the target's own, and that list is shared with
+  # the Mac target, which can't embed an iOS extension.
+  EmbedsWidget:
+    dependencies:
+      - target: MultitrackWidget
+
 targets:
   bhavik-ios:
+    templates: [EmbedsWidget]
     type: application
     platform: iOS
     # A scheme of its own, generated rather than left to Xcode: once
@@ -65,6 +74,9 @@ targets:
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
         TARGETED_DEVICE_FAMILY: "1"
         APP_DISPLAY_NAME: Multitrack
+        # Shared with MultitrackWidget. Debug has its own, for the same reason
+        # it has its own bundle id.
+        APP_GROUP_ID: group.com.bhavikjain.trackers
       configs:
         # Debug is its own app. On the Mac, a Debug build with the release
         # bundle id shared the TestFlight app's sandbox container, so the same
@@ -77,6 +89,7 @@ targets:
         Debug:
           PRODUCT_BUNDLE_IDENTIFIER: com.bhavikjain.trackers.dev
           APP_DISPLAY_NAME: Multitrack Dev
+          APP_GROUP_ID: group.com.bhavikjain.trackers.dev
     dependencies: &appDependencies
       - package: Core
       - package: GymTracker
@@ -94,6 +107,7 @@ targets:
     info:
       path: App/Resources/Info.plist
       properties:
+        AppGroupID: $(APP_GROUP_ID)
         CFBundleDisplayName: $(APP_DISPLAY_NAME)
         UILaunchScreen: {}
         UIBackgroundModes:
@@ -136,6 +150,43 @@ targets:
             UTTypeDescription: To-Do
             UTTypeConformsTo:
               - public.data
+
+  # The Home Screen widget: up to four trackers, read from the file the app
+  # leaves in the App Group (Core's WidgetSnapshot). It depends on Core alone
+  # and opens no store.
+  MultitrackWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: App/Widget
+    settings:
+      base:
+        # Must begin with the app's own, in each configuration.
+        PRODUCT_BUNDLE_IDENTIFIER: com.bhavikjain.trackers.widget
+        DEVELOPMENT_TEAM: Y4M3S6H4NK
+        CODE_SIGN_STYLE: Automatic
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "6.0"
+        CODE_SIGN_ENTITLEMENTS: App/Resources/Widget.entitlements
+        TARGETED_DEVICE_FAMILY: "1"
+        SKIP_INSTALL: "YES"
+        APP_GROUP_ID: group.com.bhavikjain.trackers
+      configs:
+        Debug:
+          PRODUCT_BUNDLE_IDENTIFIER: com.bhavikjain.trackers.dev.widget
+          APP_GROUP_ID: group.com.bhavikjain.trackers.dev
+    dependencies:
+      - package: Core
+    info:
+      path: App/Resources/Info-Widget.plist
+      properties:
+        CFBundleDisplayName: Multitrack
+        # No version keys: XcodeGen's fixed ones are what the app has, and an
+        # extension's have to match its app's.
+        AppGroupID: $(APP_GROUP_ID)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
 
   # Same code, same packages, same bundle id — only the platform chrome differs.
   # Sources and dependencies are aliased from the iOS target rather than copied

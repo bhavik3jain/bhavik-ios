@@ -244,6 +244,18 @@ struct HomeView: View {
         .onChange(of: selectedModule, initial: true) { _, module in
             notificationRouter.foregroundModuleID = module?.rawValue
         }
+        #if os(iOS)
+        // A tap on a tracker in the Home Screen widget. The same way in as a
+        // tapped notification.
+        .onOpenURL { url in
+            if let id = TrackerLink.trackerID(url) { notificationRouter.moduleToOpen = id }
+        }
+        // Only on the way out. A launch passes through `.inactive` too, before
+        // anything has been fetched, and would write twelve empty trackers.
+        .onChange(of: hubScenePhase) { old, _ in
+            if old == .active { HomeWidgetSnapshot.save(detail: widgetDetail) }
+        }
+        #endif
     }
 
     // MARK: - iOS: hub list, modules as a full-screen cover
@@ -726,18 +738,56 @@ struct HomeView: View {
         }
     }
 
+    #if os(iOS)
+    /// What the Home Screen widget says about `module` on a given day.
+    private func widgetDetail(for module: SelectedModule, asOf now: Date) -> WidgetSnapshot.Detail {
+        switch module {
+        case .trips:
+            .init(headline: TripTrackerModule.homeDetail(trips: trips, asOf: now), lines: TripTrackerModule.widgetLines(trips: trips, asOf: now))
+        case .explore:
+            .init(headline: detail(for: module), lines: ExploreTrackerModule.widgetLines(guides: guides))
+        case .gym:
+            .init(headline: GymTrackerModule.widgetHeadline(sessions: sessions, asOf: now), lines: GymTrackerModule.widgetLines(sessions: sessions))
+        case .tv:
+            .init(
+                headline: TVTrackerModule.homeDetail(shows: shows, episodes: episodes, asOf: now),
+                lines: TVTrackerModule.widgetLines(episodes: episodes, asOf: now)
+            )
+        case .parcels:
+            .init(headline: detail(for: module), lines: ParcelTrackerModule.widgetLines(parcels: parcels))
+        case .fuel:
+            .init(headline: detail(for: module), lines: FuelTrackerModule.widgetLines(vehicles: vehicles))
+        case .points:
+            .init(
+                headline: PointsSummary.homeDetail(for: pointsAccounts, asOf: now),
+                lines: PointsTrackerModule.widgetLines(accounts: pointsAccounts, asOf: now)
+            )
+        case .finance:
+            .init(
+                headline: detail(for: module),
+                lines: FinanceTrackerModule.widgetLines(months: financeMonths, container: financePersistentContainer)
+            )
+        case .recipes:
+            .init(headline: detail(for: module), lines: RecipeTrackerModule.widgetLines(recipes: recipes, asOf: now))
+        case .todo:
+            .init(headline: TodoTrackerModule.homeDetail(items: todos, asOf: now), lines: TodoTrackerModule.widgetLines(items: todos, asOf: now))
+        case .meals:
+            .init(headline: MealTrackerModule.homeDetail(entries: meals, asOf: now), lines: MealTrackerModule.widgetLines(entries: meals, asOf: now))
+        case .fantasy:
+            .init(
+                headline: FantasyTrackerModule.homeDetail(seasons: fantasySeasons, asOf: now),
+                lines: FantasyTrackerModule.widgetLines(seasons: fantasySeasons, asOf: now)
+            )
+        }
+    }
+    #endif
+
     private var gymDetail: String {
         guard let last = sessions.first else { return "No workouts yet" }
         return "Last workout \(last.startedAt.formatted(.relative(presentation: .named)))"
     }
 
-    private var tvDetail: String {
-        let ready = Schedule.readyCount(episodes: episodes)
-        if ready > 0 { return "\(counted(ready, "episode")) ready" }
-        if shows.isEmpty { return "No shows yet" }
-        let upcoming = Schedule.upcoming(episodes: episodes).count
-        return upcoming > 0 ? "Nothing to watch, \(upcoming) coming up" : "All caught up"
-    }
+    private var tvDetail: String { TVTrackerModule.homeDetail(shows: shows, episodes: episodes) }
 
     private var parcelDetail: String {
         let onTheWay = parcels.count { !$0.status.isSettled }
