@@ -3,7 +3,8 @@ import Core
 import CoreData
 import SwiftUI
 
-/// Holdings' Perks: what to use soon, then each card with its own, and what
+/// Holdings' Perks: what to use now, which is what the app icon's number
+/// counts, then each card with its own, and what
 /// this device says about them.
 struct CardPerkSections: View {
     let snapshot: FinanceSnapshot
@@ -22,7 +23,7 @@ struct CardPerkSections: View {
     var body: some View {
         let cards = snapshot.cards.filter { !$0.isArchived }
         let perks = cards.flatMap(\.sortedPerks)
-        let due = CardPerkBook(household: snapshot.household).due()
+        let due = CardPerkBook(household: snapshot.household, owner: owner).due()
 
         if cards.isEmpty {
             Section {
@@ -32,7 +33,7 @@ struct CardPerkSections: View {
             }
         } else if perks.isEmpty {
             Section {
-                Text("Add each card's credits and benefits with how often they reset, and Multitrack tells you before one goes unused.")
+                Text("Add each card's credits and benefits with how often they reset. Each is on the app icon from the day it starts until you use it.")
                     .foregroundStyle(.secondary)
             }
         } else {
@@ -40,14 +41,28 @@ struct CardPerkSections: View {
         }
 
         if !due.isEmpty {
-            Section("Use soon") {
+            Section {
                 ForEach(due) { task in
                     if let perk = perks.first(where: { $0.plain.id == task.id }) {
                         CardPerkRow(perk: perk, isEditable: isEditable, showsCard: true, changes: changes)
                     } else {
-                        LabeledContent(task.title, value: "By \(task.dayText())")
+                        LabeledContent {
+                            Text("By \(task.dayText())")
+                        } label: {
+                            Text(task.title)
+                            Text("One purchase on it, added to Spending")
+                        }
                     }
                 }
+            } header: {
+                HStack(spacing: 8) {
+                    Text("Use now")
+                    CountBadge(due.count)
+                }
+            } footer: {
+                Text(showsBadge
+                    ? "This is the number on the app icon. Each one leaves it once it’s used, or its time is up."
+                    : "Each one leaves this list once it’s used, or its time is up.")
             }
         }
 
@@ -87,7 +102,7 @@ struct CardPerkSections: View {
             } header: {
                 Text("On this device")
             } footer: {
-                Text("For the reminders, the app icon and the widget. Joint cards always count.")
+                Text("A perk counts on the app icon from the day it starts until it’s used. Reminders come shortly before one is lost. Joint cards always count.")
             }
             .onChange(of: [reminds.description, showsBadge.description, owner]) { CardPerkReminders.shared.changed() }
         }

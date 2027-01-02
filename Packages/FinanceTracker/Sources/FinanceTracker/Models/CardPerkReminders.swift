@@ -20,23 +20,37 @@ enum CardPerkPlanner {
         let body: String
         /// What the app's icon should say from then on.
         let badge: Int
+
+        /// Changes the number on the icon, and shows and plays nothing.
+        var isBadgeOnly: Bool { title.isEmpty }
     }
 
-    /// One notification for all of a day's perks, when each is first worth
-    /// bringing up and again just before it's lost. Later turns are planned
-    /// too, as if unused, for someone who doesn't open the app for a while.
-    static func alerts(_ book: CardPerkBook, asOf now: Date = .now, limit: Int = maximumPending) -> [Alert] {
+    /// One notification for all of a day's perks, shortly before each is lost
+    /// and again just before. Later turns are planned too, as if unused, for
+    /// someone who doesn't open the app for a while.
+    ///
+    /// Between them, a silent one at midnight on any day the number changes: a
+    /// used monthly perk is back on the 1st, and with the app closed nothing
+    /// else would put it on the icon that day.
+    static func alerts(_ book: CardPerkBook, reminds: Bool = true, badges: Bool = true, asOf now: Date = .now, limit: Int = maximumPending) -> [Alert] {
         let calendar = FinanceCalendar.calendar
         let today = FinanceCalendar.startOfDay(now)
         var alerts: [Alert] = []
+        var count = book.due(asOf: now).count
         // Half a year of days is enough for a yearly perk's month of warning
         // to be planned long before it's needed.
         for offset in 0..<190 where alerts.count < limit {
-            guard let day = calendar.date(byAdding: .day, value: offset, to: today),
+            guard let day = calendar.date(byAdding: .day, value: offset, to: today) else { continue }
+            let open = book.tasks(asOf: day)
+            let due = open.filter { $0.isDue(asOf: day) }.count
+            if badges, offset > 0, due != count {
+                alerts.append(Alert(identifier: identifierPrefix + "badge." + FinanceCalendar.dayString(day), date: day, title: "", body: "", badge: due))
+            }
+            count = due
+            guard reminds, alerts.count < limit,
                   let fire = calendar.date(bySettingHour: hour, minute: 0, second: 0, of: day), fire > now
             else { continue }
-            let open = book.tasks(asOf: fire)
-            let firsts = open.filter { $0.dueFrom == day }
+            let firsts = open.filter { $0.remindFrom == day }
             let lasts = open.filter { task in
                 task.lastDay.flatMap { calendar.date(byAdding: .day, value: 1 - lastCallDays, to: $0) } == day
             }
@@ -47,7 +61,7 @@ enum CardPerkPlanner {
                 date: fire,
                 title: tasks.count == 1 ? title(first) : "\(tasks.count) card perks to use soon",
                 body: tasks.count == 1 ? body(first, asOf: fire) : list(tasks, asOf: fire),
-                badge: open.filter { $0.isDue(asOf: fire) }.count
+                badge: due
             ))
         }
         return alerts
@@ -86,7 +100,8 @@ public final class CardPerkReminders {
     /// synced: each partner's phone is theirs.
     public nonisolated static let ownerKey = "finance.cardPerkOwner"
 
-    /// How many are due now, for the home screen.
+    /// How many there are to use now: the number on the app's icon, and on
+    /// the way from the home screen to Perks.
     public private(set) var dueCount = 0
 
     @ObservationIgnored private var container: NSPersistentCloudKitContainer?
@@ -143,7 +158,9 @@ public final class CardPerkReminders {
     private func perform(asOf now: Date) async {
         guard let container else { return }
         let center = UNUserNotificationCenter.current()
-        let canPost = Self.isOn(Self.enabledKey) ? await SharedChangeNotifications.isAuthorized() : false
+        let reminds = Self.isOn(Self.enabledKey)
+        let showsBadge = Self.isOn(Self.badgeKey)
+        let canPost = reminds || showsBadge ? await SharedChangeNotifications.isAuthorized() : false
         let own = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix(CardPerkPlanner.identifierPrefix) }
         // Someone who allowed notifications before the app had a number to put
         // on its icon: iOS adds that without asking again.
@@ -153,9 +170,8 @@ public final class CardPerkReminders {
         let book = CardPerkBook.shown(in: container, asOf: now)
         let due = book.due(asOf: now).count
         if dueCount != due { dueCount = due }
-        let showsBadge = Self.isOn(Self.badgeKey)
         // Off the main thread: it goes through half a year, a day at a time.
-        let alerts = canPost ? await Task.detached { CardPerkPlanner.alerts(book, asOf: now) }.value : []
+        let alerts = canPost ? await Task.detached { CardPerkPlanner.alerts(book, reminds: reminds, badges: showsBadge, asOf: now) }.value : []
         let names = Set(alerts.map(\.identifier))
         center.removePendingNotificationRequests(withIdentifiers: own.filter { !names.contains($0) })
         for alert in alerts { try? await center.add(Self.request(for: alert, showsBadge: showsBadge)) }
@@ -165,9 +181,11 @@ public final class CardPerkReminders {
 
     nonisolated static func request(for alert: CardPerkPlanner.Alert, showsBadge: Bool) -> UNNotificationRequest {
         let content = UNMutableNotificationContent()
-        content.title = alert.title
-        content.body = alert.body
-        content.sound = .default
+        if !alert.isBadgeOnly {
+            content.title = alert.title
+            content.body = alert.body
+            content.sound = .default
+        }
         content.threadIdentifier = "finance.cardPerk"
         if showsBadge { content.badge = NSNumber(value: alert.badge) }
         content.userInfo = [
@@ -217,11 +235,11 @@ public extension CardPerkBook {
         return CardPerkBook(household: FinanceHouseholdResolver.forDisplay(among: households, container: container), owner: CardPerkReminders.owner, asOf: now)
     }
 
-    /// "3 to use soon", and what's left to use with the last day for each.
+    /// "3 to use", and what's left to use with the last day for each.
     func widgetDetail(asOf now: Date) -> WidgetSnapshot.Detail {
         let tasks = tasks(asOf: now)
         let due = tasks.filter { $0.isDue(asOf: now) }.count
-        let headline = if perks.isEmpty && tasks.isEmpty { "No perks yet" } else if due > 0 { "\(due) to use soon" } else if tasks.isEmpty { "All used" } else { "Nothing due soon" }
+        let headline = if perks.isEmpty && tasks.isEmpty { "No perks yet" } else if due > 0 { "\(due) to use" } else if tasks.isEmpty { "All used" } else { "Nothing due soon" }
         return .init(headline: headline, lines: tasks.prefix(7).map { WidgetLine($0.title, value: $0.dayText(asOf: now)) }, count: due)
     }
 }

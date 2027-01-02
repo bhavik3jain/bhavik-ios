@@ -343,9 +343,18 @@ month, quarter, half-year, year or four years, or just once), and whether it res
 renewal day. Tick one off, or use part of it. A card's own settings (**Edit Card**) hold its renewal day, its perks, and
 how many times a year to use it, twice unless changed: its transactions are counted for that, one in each half of the year.
 
-What's about to be lost is due: 7 days ahead for a monthly perk, 14 for a quarterly one, 30 for anything longer. This
-device then sends a notification at 10 AM, and another with three days left, and puts the number due on the app's icon.
-Both can be turned off, or kept to one person's cards, at the bottom of Perks.
+A perk is on the app icon's number from the day it starts until it's used or gone: a monthly credit from the 1st, with
+the app closed too. The same number is on Finance on the home screen, on a card at the top of its Summary, on Holdings and
+on Perks, where **Use now** lists exactly what it counts. A perk with no end isn't counted, and a card to use only in the
+last 30 days of its half. Reminders are separate: a notification at 10 AM 7 days before a monthly perk is lost (14 for a
+quarterly one, 30 for anything longer) and another with three days left. Both can be turned off, or kept to one person's
+cards, at the bottom of Perks.
+
+## Finishing a month
+
+A month can be closed once every points account has a balance and every card charge counted in it is verified against its
+statement (**Verify Card Charges** on the month's page, or Spending's seal). Cash payments have no statement and don't
+count, and a month already closed stays closed.
 
 ## Suggested meals and Apple Intelligence in Meals
 

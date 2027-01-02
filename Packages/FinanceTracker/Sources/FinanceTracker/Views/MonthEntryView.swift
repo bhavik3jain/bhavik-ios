@@ -6,7 +6,8 @@ import SwiftUI
 /// see `MetalPriceFeed`), then every account's balance category by category,
 /// person by person. A new month starts every balance at zero; a row not yet
 /// filled in offers last month's figure as one tap. Points accounts follow,
-/// and the month can't be closed until each has a balance. Cards are read-only here
+/// and the month can't be closed until each has a balance and every card
+/// charge is verified. Cards are read-only here
 /// — their figure is their transactions. The Mac has its own grid,
 /// `MacMonthEntryView`.
 struct MonthEntryView: View {
@@ -19,6 +20,8 @@ struct MonthEntryView: View {
     var data = FinanceFetches()
     /// "September is finished", shown once Close has saved the month.
     @State private var showsFinished = false
+    /// Ticking the month's card charges off, from the Cards section.
+    @State private var isVerifying = false
     /// The month's report, from the toolbar's Report menu.
     @State private var reportRequest: FinanceReportWindowValue?
 
@@ -137,10 +140,20 @@ struct MonthEntryView: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
+                    let charges = MonthRollover.chargesProgress(of: month)
+                    if isEditable, !month.isClosed, charges.total > 0 {
+                        Button { isVerifying = true } label: {
+                            LabeledContent {
+                                Text("\(charges.updated) of \(charges.total)").monospacedDigit()
+                            } label: {
+                                Label("Verify Card Charges", systemImage: "checkmark.seal")
+                            }
+                        }
+                    }
                 } header: {
                     Text("Cards")
                 } footer: {
-                    Text("Added up from \(month.monthName)'s transactions — add those under Spending.")
+                    Text("Added up from \(month.monthName)'s transactions — add those under Spending.\(month.isClosed ? "" : " Each card charge has to be verified before the month can be closed.")")
                 }
             }
 
@@ -161,11 +174,11 @@ struct MonthEntryView: View {
                             showsFinished = true
                         }
                         .fontWeight(.semibold)
-                        .disabled(!MonthRollover.missingPoints(in: month).isEmpty)
+                        .disabled(!MonthRollover.canFinish(month))
                     }
                 } footer: {
-                    if let missing = MonthRollover.missingPointsText(in: month) {
-                        Text(missing)
+                    if let unfinished = MonthRollover.unfinishedText(in: month) {
+                        Text(unfinished)
                     } else if !month.isClosed {
                         Text("Closing marks the month done. Figures can still be changed afterwards.")
                     }
@@ -186,6 +199,7 @@ struct MonthEntryView: View {
         }
         .onDisappear(perform: save)
         .task { await MetalPriceFeed.shared.refreshIfStale() }
+        .verifiesCharges(of: month, isPresented: $isVerifying)
         .sheet(isPresented: $showsFinished) {
             MonthFinishedView(month: month)
         }
@@ -322,6 +336,15 @@ struct AccountNameText: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
+        }
+    }
+}
+
+extension View {
+    /// The statement checklist for `month`, over its entry screen.
+    func verifiesCharges(of month: SharedFinanceMonth, isPresented: Binding<Bool>) -> some View {
+        sheet(isPresented: isPresented) {
+            if let period = month.period { StatementVerifySheet(startingPeriod: period) }
         }
     }
 }

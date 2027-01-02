@@ -100,7 +100,7 @@ private func tile(budgets: [(category: String, limit: Double)], spending: [(day:
 @Test func theChecklistCountsBalancesAndPoints() {
     let checklist = MonthChecklist(balances: .init(updated: 3, total: 12), points: .init(updated: 1, total: 6))
     let tile = FinanceTile.checklist(period: september, checklist, isClosed: false)
-    #expect(tile.top.title == "14 left to update")
+    #expect(tile.top.title == "14 left to do")
     #expect(tile.top.detail == .rows([.init("Balances and prices", "3 of 12"), .init("Points", "1 of 6")]))
     let done = MonthChecklist(balances: .init(updated: 12, total: 12), points: .init(updated: 0, total: 0))
     #expect(FinanceTile.checklist(period: september, done, isClosed: false).small.title == "Ready to close")

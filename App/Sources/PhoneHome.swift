@@ -138,24 +138,26 @@ struct PhoneHome<Peek: View, MenuItems: View>: View {
                         .contextMenu { menu(module) } preview: { peek(module) }
                 }
                 circle("More", "ellipsis") { openPage(.more) }
+                    .overlay(alignment: .top) {
+                        // Finance is in there, and the number is its.
+                        if others.dropFirst(4).contains(.finance) { perksBadge.offset(x: 20, y: -4) }
+                    }
             }
         }
     }
 
-    /// How many card perks are due, on Finance: the number on the app's icon,
+    /// How many card perks there are to use, on Finance: the number on the app's icon,
     /// and where it comes from.
     @ViewBuilder
     private func dueBadge(_ module: SelectedModule) -> some View {
+        if module == .finance { perksBadge }
+    }
+
+    @ViewBuilder
+    private var perksBadge: some View {
         let due = CardPerkReminders.shared.dueCount
-        if module == .finance, due > 0 {
-            Text("\(due)")
-                .lookFont(12, .semibold, relativeTo: .caption)
-                .monospacedDigit()
-                .foregroundStyle(.white)
-                .padding(.horizontal, 6)
-                .frame(minWidth: 20, minHeight: 20)
-                .background(Look.red, in: .capsule)
-                .accessibilityLabel("\(counted(due, "card perk")) due")
+        if due > 0 {
+            CountBadge(due).accessibilityLabel("\(counted(due, "card perk")) to use")
         }
     }
 

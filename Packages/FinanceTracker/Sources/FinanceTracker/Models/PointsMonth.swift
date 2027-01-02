@@ -56,8 +56,8 @@ public extension SharedFinanceMonth {
 
 // MARK: - Progress
 
-/// How far a month is filled in: its balances and prices, and its points
-/// accounts beside them.
+/// How far along a month is: its balances and prices, its points accounts,
+/// and its card charges checked against their statements.
 ///
 /// Counted apart because they answer different questions. Whether the net
 /// worth is real (`FinanceHome.reportedMonth`, the report's "not finished")
@@ -67,19 +67,25 @@ public extension SharedFinanceMonth {
 public struct MonthChecklist: Equatable, Sendable {
     public var balances: MonthProgress
     public var points: MonthProgress
+    public var charges: MonthProgress
 
-    public init(balances: MonthProgress, points: MonthProgress) {
+    public init(balances: MonthProgress, points: MonthProgress, charges: MonthProgress = MonthProgress(updated: 0, total: 0)) {
         self.balances = balances
         self.points = points
+        self.charges = charges
     }
 
-    public var updated: Int { balances.updated + points.updated }
-    public var total: Int { balances.total + points.total }
+    public var updated: Int { balances.updated + points.updated + charges.updated }
+    public var total: Int { balances.total + points.total + charges.total }
     public var fraction: Double { total == 0 ? 1 : Double(updated) / Double(total) }
 
-    /// "3 of 13 updated", and "· 2 of 6 points" when there are any.
+    /// "3 of 13 updated", with "· 2 of 6 points" and "· 14 of 38 verified"
+    /// when there are any.
     public var label: String {
-        points.total == 0 ? balances.label : "\(balances.label) · \(points.updated) of \(points.total) points"
+        var parts = [balances.label]
+        if points.total > 0 { parts.append("\(points.updated) of \(points.total) points") }
+        if charges.total > 0 { parts.append("\(charges.updated) of \(charges.total) verified") }
+        return parts.joined(separator: " · ")
     }
 }
 
@@ -122,7 +128,7 @@ public extension MonthRollover {
     }
 
     static func checklist(of month: SharedFinanceMonth, live: MetalPrices? = nil) -> MonthChecklist {
-        MonthChecklist(balances: progress(of: month, live: live), points: pointsProgress(of: month))
+        MonthChecklist(balances: progress(of: month, live: live), points: pointsProgress(of: month), charges: chargesProgress(of: month))
     }
 
     /// What "No Change" takes: the last balance entered before `month`.
@@ -160,10 +166,11 @@ public extension MonthRollover {
 
     /// Closes the month at `prices`: the live ones it's been valued at become
     /// its own (see `MetalPriceFeed` for why not before). Refused, changing
-    /// nothing, while a points account is still to update.
+    /// nothing, while a points account is still to update or a card charge
+    /// still to verify.
     @discardableResult
     static func finish(_ month: SharedFinanceMonth, prices: MetalPrices, asOf now: Date = .now) -> Bool {
-        guard missingPoints(in: month).isEmpty else { return false }
+        guard canFinish(month) else { return false }
         month.goldPricePerOz = prices.gold
         month.silverPricePerOz = prices.silver
         month.close(asOf: now)

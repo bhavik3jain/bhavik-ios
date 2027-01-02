@@ -102,11 +102,21 @@ func aPerkResetsByTheCalendar(frequency: PerkFrequency, last: String, back: Stri
 
 // MARK: - What's due
 
-@Test func aPerkIsBroughtUpShortlyBeforeItResets() {
+@Test func aPerkCountsFromTheDayItStartsUntilItIsUsed() {
+    let book = CardPerkBook(perks: [perk(.monthly, uses: [("2027-01-05", 10)])])
+    #expect(CardPerkBook(perks: [perk(.monthly)]).due(asOf: day("2027-01-01")).count == 1)
+    #expect(book.due(asOf: day("2027-01-31")).isEmpty, "Used")
+    #expect(book.due(asOf: day("2027-02-01")).count == 1, "Back on the 1st")
+    let ending = CardPerkBook(perks: [perk(.once, lastDay: "2027-02-20")])
+    #expect(ending.due(asOf: day("2027-01-01")).count == 1)
+    #expect(ending.due(asOf: day("2027-02-21")).isEmpty, "Gone")
+}
+
+@Test func aCardToUseCountsOnlyNearTheEndOfItsHalf() {
     let book = CardPerkBook(perks: [perk(.monthly)], cards: [CardUse(id: "c", card: "Cash Back", goal: 2, days: [])])
-    #expect(book.due(asOf: day("2027-01-24")).isEmpty)
     #expect(book.due(asOf: day("2027-01-25")).map(\.title) == ["Dining credit"])
-    #expect(book.due(asOf: day("2027-06-01")).map(\.title) == ["Use Cash Back"])
+    #expect(book.due(asOf: day("2027-05-31")).map(\.title) == ["Dining credit"])
+    #expect(book.due(asOf: day("2027-06-01")).map(\.title) == ["Dining credit", "Use Cash Back"])
     #expect(book.due(asOf: day("2027-06-30")).map(\.title) == ["Dining credit", "Use Cash Back"])
     #expect(perk(.once).status(asOf: .now).lastDay == nil)
     #expect(CardPerkBook(perks: [perk(.once)]).due().isEmpty, "Nothing to hurry for")
@@ -131,17 +141,30 @@ func aPerkResetsByTheCalendar(frequency: PerkFrequency, last: String, back: Stri
 
 @Test func aUsedPerkIsNotRemindedAboutUntilItsNextTurn() {
     let used = CardPerkBook(perks: [perk(.monthly, uses: [("2027-01-02", 10)])])
-    #expect(CardPerkPlanner.alerts(used, asOf: day("2027-01-03")).first?.identifier == CardPerkPlanner.identifierPrefix + "2027-02-22")
+    let alerts = CardPerkPlanner.alerts(used, asOf: day("2027-01-03"))
+    #expect(alerts.prefix(2).map(\.identifier) == ["badge.2027-02-01", "2027-02-22"].map { CardPerkPlanner.identifierPrefix + $0 })
+    #expect(!CardPerkPlanner.alerts(used, badges: false, asOf: day("2027-01-03")).contains { $0.isBadgeOnly })
     // Ten o'clock has gone: nothing for today.
     let late = day("2027-01-25").addingTimeInterval(11 * 3_600)
     #expect(CardPerkPlanner.alerts(CardPerkBook(perks: [perk(.monthly)]), asOf: late).first?.identifier.hasSuffix("2027-01-29") == true)
 }
 
+@Test func thePerksBackOnTheFirstGoOnTheIconWithoutASound() throws {
+    let used = CardPerkBook(perks: [perk(.monthly, uses: [("2027-01-02", 10)])])
+    // Even with the reminders off: the number is a setting of its own.
+    let alerts = CardPerkPlanner.alerts(used, reminds: false, asOf: day("2027-01-03"))
+    #expect(alerts.count == 1, "Once it's back the number stays, so one is enough")
+    let first = try #require(alerts.first)
+    #expect(first.isBadgeOnly && first.date == day("2027-02-01") && first.badge == 1)
+    let content = CardPerkReminders.request(for: first, showsBadge: true).content
+    #expect(content.badge == 1 && content.sound == nil && content.title.isEmpty && content.body.isEmpty)
+}
+
 @Test func theWidgetSaysWhatIsDueThatDay() {
     let book = CardPerkBook(perks: [perk(.monthly)])
-    #expect(book.widgetDetail(asOf: day("2027-01-20")).count == 0)
+    #expect(book.widgetDetail(asOf: day("2027-01-20")).count == 1)
     let due = book.widgetDetail(asOf: day("2027-01-31"))
-    #expect(due.headline == "1 to use soon")
+    #expect(due.headline == "1 to use")
     #expect(due.lines == [WidgetLine("Dining credit", value: "Today")])
     #expect(CardPerkBook().widgetDetail(asOf: day("2027-01-20")).headline == "No perks yet")
 }
@@ -220,7 +243,7 @@ private func card(_ name: String, in household: SharedFinanceHousehold, owner: S
 @Test func thePerksTileTicksPerksButNotCards() {
     let book = CardPerkBook(perks: [perk(.monthly)], cards: [CardUse(id: "c", card: "Cash Back", goal: 2, days: [])])
     let tile = FinanceTile.perks(book, asOf: day("2027-06-30"))
-    #expect(tile.top.title == "2 to use soon")
+    #expect(tile.top.title == "2 to use")
     guard case .checks(let checks, _) = tile.top.detail else { Issue.record("No ticks"); return }
     #expect(checks.map(\.title) == ["Dining credit"])
     #expect(FinanceTile.perks(CardPerkBook(), asOf: day("2027-06-30")).state == .unused)
