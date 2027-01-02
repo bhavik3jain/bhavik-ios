@@ -8,7 +8,7 @@ struct FinanceRootView: View {
     @Environment(\.financePersistentContainer) private var container
 
     /// The Mac sidebar's own selection when it picks the section; nil on the
-    /// phone, where the tab bar's selection below does.
+    /// phone, where the section pill's selection below does.
     var section: Binding<String>?
     @State private var ownSection = FinanceTrackerModule.sections[0].id
 
@@ -54,7 +54,7 @@ struct FinanceRootView: View {
             // the selected section. On the phone each tab's stack has its own
             // toolbar, so this one wouldn't show there.
             if layout == .sidebar, (section ?? $ownSection).wrappedValue != FinanceTrackerModule.sections[0].id {
-                ToolbarItem(placement: .primaryAction) {
+                BarItem {
                     let scope = reportedScope
                     Button {
                         if let scope { report = FinanceReportWindowValue(scope: scope, ownerName: defaultOwnerName) }
@@ -90,6 +90,13 @@ struct FinanceRootView: View {
             FinanceReportRouter.shared.pending = nil
             report = FinanceReportWindowValue(scope: scope, ownerName: defaultOwnerName)
         }
+        // A tapped card perks reminder, its widget or its tile.
+        .onChange(of: CardPerksRouter.shared.isPending, initial: true) { _, isPending in
+            guard isPending else { return }
+            CardPerksRouter.shared.isPending = false
+            HoldingsModeRequest.shared.showsPerks = true
+            (section ?? $ownSection).wrappedValue = "holdings"
+        }
         .presentsReport($report)
         .sheet(item: $debugReview) { scope in
             ReviewSheet(scope: scope, filter: .all)
@@ -100,7 +107,7 @@ struct FinanceRootView: View {
         .task { await FinanceMonthReminder.reschedule() }
         .task {
             // Holds back creating a household until iCloud has caught up,
-            // like Trips' importer and Points' seeder, so a second device —
+            // like Trips' importer and Recipes' seeder, so a second device —
             // seeded or typed into — doesn't mint one of its own before the
             // first device's arrives.
             guard await CloudKitImportGate.waitForFirstImport(of: container) else { return }
@@ -143,7 +150,7 @@ struct FinanceRootView: View {
         } message: { offer in
             Text(offer.message)
         }
-        .tint(FinanceTrackerModule.accent.color)
+        .moduleTint()
     }
 
     /// The month the Summary headlines, for the Mac's Report button.

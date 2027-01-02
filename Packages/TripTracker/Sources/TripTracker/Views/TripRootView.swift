@@ -64,7 +64,7 @@ struct TripRootView: View {
                 TripListView()
             }
         }
-        .tint(TripTrackerModule.accent.color)
+        .moduleTint()
         .task {
             #if DEBUG
             // Read before the migration below, which marks even an empty

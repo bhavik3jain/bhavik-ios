@@ -578,14 +578,14 @@ private func detail(_ tile: BalanceTile, _ month: SharedFinanceMonth, filter: Ow
 
 @Test func theReminderNamesEachMonthOnTheFirst() throws {
     let reminders = FinanceMonthReminder.upcoming(asOf: day(2026, 10, 2))
-    #expect(reminders.count == 12)
+    #expect(reminders.count == 6)
     let first = try #require(reminders.first)
     #expect(first.period == YearMonth(year: 2026, month: 11))
     #expect(first.fireDate == DateComponents(year: 2026, month: 11, day: 1, hour: 9))
     #expect(first.title == "November has started")
     #expect(first.identifier == "finance.monthStart.2026-11")
-    #expect(reminders.last?.period == YearMonth(year: 2027, month: 10), "A year of them, across the new year")
-    #expect(Set(reminders.map(\.identifier)).count == 12)
+    #expect(reminders.last?.period == YearMonth(year: 2027, month: 4), "Half a year of them, across the new year")
+    #expect(Set(reminders.map(\.identifier)).count == 6)
 
     let earlyOnTheFirst = day(2026, 11, 1, hour: 8)
     #expect(FinanceMonthReminder.upcoming(asOf: earlyOnTheFirst).first?.period == YearMonth(year: 2026, month: 11), "Before 9 today's still to come")

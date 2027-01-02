@@ -22,7 +22,7 @@ struct NotificationStatusView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        Form {
+        SettingsForm {
             verdict
 
             if let facts {

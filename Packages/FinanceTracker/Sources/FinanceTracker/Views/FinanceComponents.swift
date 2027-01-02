@@ -93,12 +93,26 @@ struct AmountTextField: View {
     @State private var text = ""
     @State private var loaded = false
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.moduleLayout) private var layout
+
+    /// On the phone a balance nobody is typing in is read, not edited, and
+    /// "25000" under a total of "$33,900" took counting.
+    private var shownAsRead: Bool { layout == .tabs && !isFocused && abs(value) >= 1000 }
 
     var body: some View {
         TextField(title, text: $text)
             .keyboardType(.decimalPad)
             .multilineTextAlignment(.trailing)
             .monospacedDigit()
+            .opacity(shownAsRead ? 0.02 : 1)
+            .overlay(alignment: .trailing) {
+                if shownAsRead {
+                    Text(value, format: .number.precision(.fractionLength(0...2)))
+                        .monospacedDigit()
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
             .onAppear {
                 guard !loaded else { return }
                 loaded = true
@@ -139,12 +153,17 @@ struct AmountTextField: View {
 struct OwnerGroupHeader: View {
     let owner: SharedFinanceOwner?
     let title: String
-    let total: Double
+    /// Money, or points and miles.
+    let detail: String
 
-    init(owner: SharedFinanceOwner?, title: String, total: Double) {
+    init(owner: SharedFinanceOwner?, title: String, detail: String) {
         self.owner = owner
         self.title = title
-        self.total = total
+        self.detail = detail
+    }
+
+    init(owner: SharedFinanceOwner?, title: String, total: Double) {
+        self.init(owner: owner, title: title, detail: FinanceFormat.money(total))
     }
 
     init(group: AccountGroup, total: Double) {
@@ -152,12 +171,12 @@ struct OwnerGroupHeader: View {
     }
 
     var body: some View {
-        HStack(spacing: 8) {
+        AcrossRow(spacing: 8) {
             OwnerBadge(owner: owner)
             Text(title)
                 .font(.subheadline.weight(.semibold))
             Spacer()
-            Text(FinanceFormat.money(total))
+            Text(detail)
                 .font(.subheadline)
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
@@ -170,7 +189,12 @@ struct FinanceChip: View {
     let title: String
     var detail: String = ""
     let isSelected: Bool
+    /// In a card, where a chip as white as the card was only its words.
+    var isInCard = false
     let action: () -> Void
+    @Environment(\.moduleLayout) private var layout
+
+    private var onChosen: LayoutColor { LayoutColor(phone: .white, mac: LayoutColor.moduleOnAccent.mac) }
 
     var body: some View {
         Button(action: action) {
@@ -178,7 +202,7 @@ struct FinanceChip: View {
                 Text(title)
                 if !detail.isEmpty {
                     Text(detail)
-                        .foregroundStyle(isSelected ? Color.white.opacity(0.85) : Color.secondary)
+                        .foregroundStyle(isSelected ? AnyShapeStyle(onChosen.opacity(0.85)) : AnyShapeStyle(.moduleQuiet))
                         .monospacedDigit()
                 }
             }
@@ -186,11 +210,13 @@ struct FinanceChip: View {
             .fontWeight(isSelected ? .semibold : .regular)
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
-            .foregroundStyle(isSelected ? Color.white : Color.primary)
+            .frame(minHeight: layout == .sidebar ? nil : 44)
+            .foregroundStyle(isSelected ? onChosen : .modulePlain)
             .background(
-                isSelected ? FinanceTrackerModule.accent.color : Color.secondary.opacity(0.12),
+                isSelected ? LayoutColor(phone: Look.chosen, mac: FinanceTrackerModule.accent.color) : LayoutColor(phone: isInCard ? Look.soft : Look.card, mac: .secondary.opacity(0.12)),
                 in: Capsule()
             )
+            .contentShape(.capsule)
         }
         .buttonStyle(.plain)
     }
@@ -220,42 +246,7 @@ struct DeltaText: View {
         if let delta, delta.rounded() != 0 {
             Text(FinanceFormat.signedMoney(delta))
                 .monospacedDigit()
-                .foregroundStyle((delta > 0) == upIsGood ? Color.green : Color.red)
+                .foregroundStyle((delta > 0) == upIsGood ? .moduleGood : .moduleBad)
         }
-    }
-}
-
-/// A figure in the Summary's grid.
-struct SummaryTile: View {
-    let title: String
-    let value: Double
-    let symbol: String
-    /// A chevron, for a tile that opens what it adds up.
-    var opensDetail = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 4) {
-                Label(title, systemImage: symbol)
-                    .lineLimit(1)
-                if opensDetail {
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.tertiary)
-                }
-            }
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            Text(FinanceFormat.money(value))
-                .font(.title3.weight(.semibold))
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
-        .contentShape(RoundedRectangle(cornerRadius: 12))
     }
 }

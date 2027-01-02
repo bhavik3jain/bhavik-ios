@@ -5,7 +5,8 @@ import SwiftUI
 /// Typing in a month: metal prices (live while it's the open latest month —
 /// see `MetalPriceFeed`), then every account's balance category by category,
 /// person by person. A new month starts every balance at zero; a row not yet
-/// filled in offers last month's figure as one tap. Cards are read-only here
+/// filled in offers last month's figure as one tap. Points accounts follow,
+/// and the month can't be closed until each has a balance. Cards are read-only here
 /// — their figure is their transactions. The Mac has its own grid,
 /// `MacMonthEntryView`.
 struct MonthEntryView: View {
@@ -39,10 +40,10 @@ struct MonthEntryView: View {
         let previousName = month.previousMonth?.monthName
         let feed = MetalPriceFeed.shared
         let carryable = MonthRollover.unfilledWithPrevious(in: month).count
-        return List {
+        return ModuleList {
             if !month.isClosed {
                 Section {
-                    MonthProgressRow(month: month, progress: MonthRollover.progress(of: month, live: feed.live))
+                    MonthProgressRow(month: month, checklist: MonthRollover.checklist(of: month, live: feed.live))
                     if isEditable, carryable > 0, let previousName {
                         Button("Same as \(previousName) for the other \(carryable)", systemImage: "arrow.uturn.backward") {
                             MonthRollover.carryOverUnfilled(in: month)
@@ -109,21 +110,24 @@ struct MonthEntryView: View {
                             }
                         }
                     } header: {
-                        HStack {
+                        AcrossRow {
                             Text(category.displayName)
                             Spacer()
                             Text(FinanceFormat.money(total(of: rows)))
+                                .headerDetail()
                                 .monospacedDigit()
                         }
                     }
                 }
             }
 
+            PointsEntrySection(month: month, isEditable: isEditable, save: save)
+
             let cards = snapshot.cards.filter { !$0.isArchived || $0.value(in: month) != 0 }
             if !cards.isEmpty {
                 Section {
                     ForEach(cards) { card in
-                        HStack {
+                        AcrossRow {
                             OwnerBadge(owner: card.owner)
                             Text(card.displayName)
                                 .lineLimit(1)
@@ -152,17 +156,17 @@ struct MonthEntryView: View {
                         Button("Close \(month.monthName)") {
                             // The live prices it's been valued at become its
                             // own; see MetalPriceFeed for why not before.
-                            let prices = feed.prices(for: month)
-                            month.goldPricePerOz = prices.gold
-                            month.silverPricePerOz = prices.silver
-                            month.close()
+                            guard MonthRollover.finish(month, prices: feed.prices(for: month)) else { return }
                             save()
                             showsFinished = true
                         }
                         .fontWeight(.semibold)
+                        .disabled(!MonthRollover.missingPoints(in: month).isEmpty)
                     }
                 } footer: {
-                    if !month.isClosed {
+                    if let missing = MonthRollover.missingPointsText(in: month) {
+                        Text(missing)
+                    } else if !month.isClosed {
                         Text("Closing marks the month done. Figures can still be changed afterwards.")
                     }
                 }
@@ -173,7 +177,7 @@ struct MonthEntryView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if let period = month.period {
-                ToolbarItem(placement: .primaryAction) {
+                BarItem {
                     MonthReportMenu(scope: .month(period)) { scope in
                         reportRequest = FinanceReportWindowValue(scope: scope, ownerName: reportPreferences.defaultOwnerName)
                     }
@@ -247,7 +251,7 @@ private struct BalanceRow: View {
     let save: () -> Void
 
     var body: some View {
-        HStack(alignment: .center, spacing: 10) {
+        AcrossRow(spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
                 AccountNameText(account: account)
                 status
@@ -285,7 +289,7 @@ private struct BalanceRow: View {
                         .lineLimit(1)
                     }
                     .buttonStyle(.borderless)
-                    .tint(FinanceTrackerModule.accent.color)
+                    .moduleTint()
                     .accessibilityLabel("Same as \(previousName), \(FinanceFormat.money(previous))")
                 } else {
                     Text("\(previousName) \(FinanceFormat.money(previous))")
@@ -295,7 +299,7 @@ private struct BalanceRow: View {
             } else {
                 Text(hasBalance ? "Not filled in" : "No balance yet")
                     .font(.caption)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(.moduleWarning)
             }
         }
     }

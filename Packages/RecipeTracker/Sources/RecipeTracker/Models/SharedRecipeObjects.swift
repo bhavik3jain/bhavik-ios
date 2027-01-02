@@ -1,3 +1,4 @@
+import Core
 import CoreData
 import Foundation
 
@@ -34,6 +35,12 @@ public final class SharedRecipe: NSManagedObject, Identifiable {
     @NSManaged public var name: String
     @NSManaged public var createdAt: Date
     @NSManaged public var updatedAt: Date
+    /// What to do ahead of cooking it (`PrepStepCoding`), for Meals to take.
+    /// Read it through `prep`.
+    @NSManaged public var prepEncoded: String
+    /// What Meals links to it by: the same on every device, which its URI
+    /// isn't. Empty on one from before there were any, until it's linked.
+    @NSManaged public var linkKey: String
 
     @NSManaged public var cookbook: SharedCookbook?
     @NSManaged public var ways: Set<SharedRecipeWay>?
@@ -50,6 +57,7 @@ public final class SharedRecipe: NSManagedObject, Identifiable {
         self.name = name
         self.createdAt = now
         self.updatedAt = now
+        self.linkKey = UUID().uuidString
         self.cookbook = cookbook
     }
 
@@ -172,6 +180,11 @@ public extension SharedRecipe {
     var displayName: String {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? "Untitled" : trimmed
+    }
+
+    var prep: [PrepStep] {
+        get { PrepStepCoding.decode(prepEncoded) }
+        set { prepEncoded = PrepStepCoding.encode(newValue) }
     }
 
     /// First way first. Two devices can give two ways the same number before

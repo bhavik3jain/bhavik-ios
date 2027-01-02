@@ -6,7 +6,6 @@ import FantasyTracker
 import FinanceTracker
 import FuelTracker
 import MealTracker
-import PointsTracker
 import RecipeTracker
 import SwiftData
 import SwiftUI
@@ -34,7 +33,7 @@ import TVTracker
 /// record types never reached Development, never got deployed, and Production
 /// — which never creates a record type on its own — refused every export from
 /// those three modules on TestFlight. Each now gets its own pass below, as
-/// do Points (`PointsModel`), Finance (`FinanceModel`) and Recipes
+/// do Finance (`FinanceModel`) and Recipes
 /// (`RecipeModel`), which were built on Core Data from the start, and TV's
 /// watch lists (`TVListModel`), the one Core Data store in an otherwise
 /// SwiftData module.
@@ -106,14 +105,13 @@ enum CloudKitSchemaInitializer {
     }
 
     /// The modules on Core Data — the three that moved off SwiftData, plus
-    /// Points, Finance, Recipes, To-Do, Meals, Fantasy and TV's watch lists — built fresh, never the instances the app's own containers hold.
+    /// Finance, Recipes, To-Do, Meals, Fantasy and TV's watch lists — built fresh, never the instances the app's own containers hold.
     @MainActor
     static func coreDataModels() -> [CoreDataModel] {
         [
             CoreDataModel(name: "TripSchema", model: TripModel.make()),
             CoreDataModel(name: "FuelSchema", model: FuelModel.make()),
             CoreDataModel(name: "ExploreSchema", model: GuideModel.make()),
-            CoreDataModel(name: "PointsSchema", model: PointsModel.make()),
             CoreDataModel(name: "FinanceSchema", model: FinanceModel.make()),
             CoreDataModel(name: "TVListSchema", model: TVListModel.make()),
             CoreDataModel(name: "RecipeSchema", model: RecipeModel.make()),
@@ -327,7 +325,8 @@ enum CloudKitSchemaInitializer {
         keepOpen(container)
         // A store that's just opened sets up its mirroring and imports
         // straight away, and those hold the container's executor: on the
-        // Points pass, with four passes' stores still importing beside it,
+        // old Points tracker's pass, with four passes' stores still importing
+        // beside it,
         // `initializeCloudKitSchema` queued behind them and gave up with "the
         // requests timed out (a 30s wait failed)". Waiting for every pass's
         // import first was no better: each throwaway store downloads all of

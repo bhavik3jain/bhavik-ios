@@ -45,6 +45,32 @@ public extension FinanceTrackerModule {
             let month = balance.month?.period.map { " for \($0.title)" } ?? ""
             return description(household, "updated \(name)\(month)")
 
+        case let account as SharedFinancePointsAccount:
+            guard let household = account.household else { return nil }
+            // "points account" said out loud: a card and its points often
+            // share a name, and "changed Travel Card" read as the card.
+            let name = account.displayName
+            return description(household, inserted ? "added the points account \(name)" : "changed the points account \(name)")
+
+        case let balance as SharedFinancePointsBalance:
+            guard let household = balance.month?.household ?? balance.account?.household else { return nil }
+            // A new month makes an empty one per account, which "started
+            // October" already says.
+            if inserted, !balance.edited { return nil }
+            let name = balance.account?.displayName ?? "an account"
+            let month = balance.month?.period.map { " in \($0.title)" } ?? ""
+            return description(household, "updated the points for \(name)\(month)")
+
+        case let perk as SharedFinanceCardPerk:
+            guard let household = perk.card?.household else { return nil }
+            let name = named(perk.name, fallback: "a perk")
+            let card = perk.card.map { " on \($0.displayName)" } ?? ""
+            return description(household, inserted ? "added \(name)\(card)" : "changed \(name)\(card)")
+
+        case let use as SharedFinancePerkUse:
+            guard let household = use.perk?.card?.household else { return nil }
+            return description(household, "used \(named(use.perk?.name ?? "", fallback: "a card perk"))")
+
         case let budget as SharedFinanceBudget:
             guard let household = budget.month?.household else { return nil }
             // "the", never "a", in front of the category: a hard-coded "a"

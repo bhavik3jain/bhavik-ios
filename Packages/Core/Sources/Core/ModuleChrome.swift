@@ -1,29 +1,17 @@
 import SwiftUI
 
-/// The way back to the hub from inside a module.
-///
-/// Modules are presented as full-screen covers, which carry no dismiss control
-/// of their own, so each one puts a Home tab alongside its own tabs. Selecting
-/// it closes the module rather than showing a screen, which is why it needs the
-/// handling below rather than being an ordinary tab.
-public enum ModuleTab {
-    /// The value the Home tab carries. Unlikely to collide with a module's own
-    /// tab names.
-    public static let home = "module.home"
-}
-
-/// One of a module's own screens: a tab on iOS, a segment in the window's
-/// toolbar on the Mac.
+/// One of a module's own screens: an item in the floating pill on iOS, a
+/// segment in the window's toolbar on the Mac.
 ///
 /// Declared once per module (`<Module>TrackerModule.sections`) and read by
-/// both, so a tab and its segment can't drift apart in name, symbol or value.
+/// both, so a pill's item and a segment can't drift apart in name, symbol or value.
 public struct ModuleSection: Identifiable, Hashable, Sendable {
-    /// The tab's selection value. Stored nowhere, so renaming one only moves
+    /// The selection's value. Stored nowhere, so renaming one only moves
     /// which screen a module opens on.
     public let id: String
     public let title: String
     public let systemImage: String
-    /// A tracker's settings: a tab on the phone, where there is nowhere else
+    /// A tracker's settings: a section on the phone, where there is nowhere else
     /// for them, but on the Mac a tab of the Settings window (⌘,) — not a
     /// segment beside the tracker's own screens, where "Settings" sat next to
     /// "Up Next" as if it were something to watch.
@@ -39,19 +27,18 @@ public struct ModuleSection: Identifiable, Hashable, Sendable {
 
 /// How a module is being shown, set by whoever embeds it.
 ///
-/// On the phone a module is a full-screen cover with its own tab bar and a
-/// Home tab to leave by. On the Mac it sits in a split view's detail pane,
-/// with its sections as a segmented control in the window's toolbar — its
-/// Home tab, whose whole job is dismissing a cover, would have nothing to
-/// dismiss there and just bounce back.
+/// On the phone a module is a full-screen cover with a chevron back to the home
+/// screen and a floating pill for its sections. On the Mac it sits in a split
+/// view's detail pane, with its sections as a segmented control in the
+/// window's toolbar — and nothing to go back to, so no chevron.
 ///
 /// An environment value rather than `#if os(macOS)` so the feature packages
 /// stay free of platform conditionals: they ask how they are being shown, not
 /// where they are running.
 public enum ModuleLayout: Sendable {
-    /// A tab bar with a Home tab — the iPhone and iPad hub.
+    /// A back chevron and a pill of sections — the iPhone and iPad.
     case tabs
-    /// No tab bar; the sidebar picks the module and the toolbar its section.
+    /// Neither; the sidebar picks the module and the toolbar its section.
     /// The Mac.
     case sidebar
 }
@@ -66,20 +53,33 @@ public extension ModuleLayout {
     }
 }
 
+private extension ModuleLayout {
+    /// Where nothing set it: Home's Add Transaction sheet and the Settings
+    /// window are outside the Mac's split view, and got the phone's look.
+    static var platformDefault: ModuleLayout {
+        #if os(macOS)
+        .sidebar
+        #else
+        .tabs
+        #endif
+    }
+}
+
 public extension EnvironmentValues {
     /// See `ModuleLayout`. Defaults to `.tabs`, so nothing changes for a
     /// module that is never told otherwise.
-    @Entry var moduleLayout: ModuleLayout = .tabs
+    @Entry var moduleLayout: ModuleLayout = .platformDefault
 }
 
-/// A module's root: its sections as tabs behind a Home tab, or — in the
-/// sidebar layout — just the selected section, full size.
+/// A module's root: its sections behind a floating pill, or — in the sidebar
+/// layout — just the selected section, full size.
 ///
-/// Every module's root view goes through this, so the phone's chrome (Home
-/// first with empty content, the minimising tab bar, dismissal on Home that
-/// restores the module's own first tab) is built in one place and can't be
-/// got wrong by a new module. `restoringTo:` is always the first section,
-/// never Home, or the module would reopen blank.
+/// Every module's root view goes through this, so the phone's chrome is built
+/// in one place and can't be got wrong by a new module. A full-screen cover has
+/// no way out of its own: each section's first screen carries `moduleScreen()`,
+/// which puts the chevron home in its navigation bar, and a section that never
+/// says it has one gets a floating chevron from here. A module always opens on
+/// its first section, or the one it was asked for.
 public struct ModuleTabView<Content: View>: View {
     @Binding var selection: String
     let sections: [ModuleSection]
@@ -139,34 +139,130 @@ public struct ModuleTabView<Content: View>: View {
                     }
                 }
         case .tabs:
-            TabView(selection: $selection) {
-                Tab("Home", systemImage: "house", value: ModuleTab.home) {
-                    Color.clear
-                }
-                ForEach(sections) { section in
-                    Tab(section.title, systemImage: section.systemImage, value: section.id) {
-                        content(section)
-                    }
-                }
-            }
-            .minimizesTabBarOnScroll()
-            .dismissesOnHomeTab($selection, restoringTo: sections[0].id)
+            PhoneSections(selection: $selection, sections: sections, content: content)
         }
     }
 }
 
-private struct HomeTabDismissal: ViewModifier {
+/// The way out of a module on the phone, and which of its sections have put
+/// one on screen.
+@MainActor
+@Observable
+public final class ModuleHome {
+    fileprivate var sections: Set<String> = []
+    /// Room under a screen's last row for the pill, which floats over whatever
+    /// is behind it.
+    fileprivate var bottomRoom: CGFloat = 0
+    /// How often each section's own item was tapped while it was open, which
+    /// goes back to its first screen, as a tab bar's does.
+    fileprivate var returns: [String: Int] = [:]
+    @ObservationIgnored fileprivate var dismiss: () -> Void = {}
+
+    fileprivate init() {}
+
+    /// Closes the module, back to the home screen.
+    public func leave() { dismiss() }
+}
+
+private extension EnvironmentValues {
+    @Entry var moduleSectionID = ""
+}
+
+public extension EnvironmentValues {
+    /// Set inside a module on the phone, nil everywhere else. A sheet that
+    /// shows one of a module's sections as a screen of its own sets it back to
+    /// nil, or its chevron would close the whole module.
+    @Entry var moduleHome: ModuleHome?
+}
+
+private struct PhoneSections<Content: View>: View {
     @Binding var selection: String
-    let fallback: String
+    let sections: [ModuleSection]
+    let content: (ModuleSection) -> Content
+
     @Environment(\.dismiss) private var dismiss
+    @State private var home = ModuleHome()
+    /// Given to the sections a moment after they're first on screen, so the
+    /// stand-in chevron never flashes up before the real one.
+    @State private var hasSettled = false
+    /// A pill left floating over the keyboard covered the field being typed in.
+    @State private var isTyping = false
+
+    private var current: ModuleSection { sections.first { $0.id == selection } ?? sections[0] }
+    private var showsPill: Bool { sections.count > 1 && !isTyping }
+
+    var body: some View {
+        Group {
+            if sections.count > 1 {
+                // Still the system's `TabView`, with its bar hidden: it makes a
+                // section only when it's first opened, and keeps its scroll
+                // position and pushed screens from then on.
+                TabView(selection: Binding { current.id } set: { selection = $0 }) {
+                    ForEach(sections) { section in
+                        Tab(section.title, systemImage: section.systemImage, value: section.id) {
+                            shown(section)
+                                .hidesTabBar()
+                        }
+                    }
+                }
+            } else {
+                shown(sections[0])
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if showsPill {
+                SectionPill(
+                    selection: Binding { current.id } set: { id in
+                        if id == current.id { home.returns[id, default: 0] += 1 } else { selection = id }
+                    },
+                    items: sections.map { .init($0.id, title: $0.title, systemImage: $0.systemImage) }
+                )
+                .padding(.bottom, 4)
+                .transition(.opacity)
+            }
+        }
+        .overlay(alignment: .topLeading) {
+            if hasSettled, !home.sections.contains(current.id) {
+                CircleButton("chevron.left", label: "Home") { dismiss() }.padding(.leading, Look.margin)
+            }
+        }
+        .tint(Look.blue)
+        .environment(\.moduleHome, home)
+        .onAppear { home.dismiss = { dismiss() } }
+        .onChange(of: sections.count > 1, initial: true) { _, hasPill in home.bottomRoom = hasPill ? 72 : 0 }
+        .tracksKeyboard($isTyping)
+        .task {
+            try? await Task.sleep(for: .seconds(1))
+            hasSettled = true
+        }
+    }
+
+    private func shown(_ section: ModuleSection) -> some View {
+        content(section).environment(\.moduleSectionID, section.id)
+    }
+}
+
+private struct ModuleScreen: ViewModifier {
+    @Environment(\.moduleHome) private var home
+    @Environment(\.moduleLayout) private var layout
+    @Environment(\.moduleSectionID) private var sectionID
 
     func body(content: Content) -> some View {
-        content.onChange(of: selection) { _, current in
-            guard current == ModuleTab.home else { return }
-            // Put the selection back before leaving, so the module opens on its
-            // own first tab next time rather than on the Home tab.
-            selection = fallback
-            dismiss()
+        if layout == .tabs {
+            content
+                .navigationBarTitleDisplayMode(.inline)
+                .lookPage()
+                .toolbar {
+                    if let home {
+                        ToolbarItem(placement: .navigation) {
+                            Button("Home", systemImage: "chevron.left") { home.leave() }.tint(Look.ink)
+                        }
+                    }
+                }
+                .navigationBottomRoom(home?.bottomRoom ?? 0, returns: home?.returns[sectionID] ?? 0)
+                .onAppear { home?.sections.insert(sectionID) }
+        } else {
+            content
         }
     }
 }
@@ -185,13 +281,12 @@ private struct ModuleSubtitle: ViewModifier {
 }
 
 public extension View {
-    /// Closes the module when its Home tab is selected.
-    ///
-    /// - Parameters:
-    ///   - selection: the `TabView`'s selection.
-    ///   - fallback: the tab to restore before leaving.
-    func dismissesOnHomeTab(_ selection: Binding<String>, restoringTo fallback: String) -> some View {
-        modifier(HomeTabDismissal(selection: selection, fallback: fallback))
+    /// The first screen of one of a module's sections, on the phone: the
+    /// chevron home, a small centred title and the soft grey page. Goes inside
+    /// the section's `NavigationStack`, on the screen itself. Nothing at all
+    /// on the Mac.
+    func moduleScreen() -> some View {
+        modifier(ModuleScreen())
     }
 
     /// The grey line under a screen's title in the Mac's toolbar — "Italy ·

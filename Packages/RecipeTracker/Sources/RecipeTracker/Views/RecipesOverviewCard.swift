@@ -30,7 +30,7 @@ struct RecipesOverviewCard: View {
                     OverviewCaption(lastCooked == nil ? "None cooked yet" : "Last cooked")
                     Spacer(minLength: 6)
                     if let lastCooked {
-                        OverviewFootnote("\(lastCooked.name), \(lastCooked.when)", symbol: "frying.pan", tint: RecipeColors.accentText)
+                        OverviewFootnote("\(lastCooked.name), \(lastCooked.when)", symbol: "frying.pan", tint: RecipeColors.accentText.mac)
                     }
                 }
             }

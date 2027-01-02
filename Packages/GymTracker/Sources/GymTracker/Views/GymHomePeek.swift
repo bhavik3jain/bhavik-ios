@@ -28,8 +28,7 @@ struct GymHomePeek: View {
                         PeekRow(
                             session.name.isEmpty ? "Workout" : session.name,
                             detail: detail(for: session),
-                            value: counted(WorkoutStats.completedSetCount(for: session), "set"),
-                            tint: GymTrackerModule.accent.color
+                            value: counted(WorkoutStats.completedSetCount(for: session), "set")
                         )
                     }
                 }

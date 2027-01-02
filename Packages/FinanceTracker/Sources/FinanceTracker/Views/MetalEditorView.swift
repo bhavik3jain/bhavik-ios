@@ -49,7 +49,7 @@ struct MetalEditorView: View {
         let snapshot = data.snapshot
         let prices = snapshot.currentPrices
         SheetStack {
-            Form {
+            ModuleForm {
                 Section {
                     Picker("Metal", selection: $metal) {
                         ForEach(MetalKind.allCases) { Text($0.displayName).tag($0) }
@@ -120,7 +120,7 @@ struct MetalEditorView: View {
                             ForEach(snapshot.metalLocations, id: \.self) { option in
                                 FinanceChip(
                                     title: option,
-                                    isSelected: option.caseInsensitiveCompare(location.trimmingCharacters(in: .whitespaces)) == .orderedSame
+                                    isSelected: option.caseInsensitiveCompare(location.trimmingCharacters(in: .whitespaces)) == .orderedSame, isInCard: true
                                 ) {
                                     location = option
                                 }

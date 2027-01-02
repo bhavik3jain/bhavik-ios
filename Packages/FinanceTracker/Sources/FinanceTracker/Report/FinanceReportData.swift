@@ -43,6 +43,9 @@ public struct FinanceReportData: Sendable, Equatable {
     /// loans last.
     public let accountGroups: [AccountGroupSection]
     public let metals: MetalsSection
+    /// Points and miles, beside the money and in none of its figures, nor in
+    /// any finding: the brief Apple Intelligence reads says nothing of them.
+    public let points: PointsSection
     public let spending: SpendingSection
     public let cards: CardsSection
     /// Year scope only.
@@ -77,6 +80,7 @@ public struct FinanceReportData: Sendable, Equatable {
         sections.append(ReportSection(id: "trend", title: scope.isYear ? "Month by month" : "The last 12 months"))
         if !accountGroups.isEmpty { sections.append(ReportSection(id: "accounts", title: "Accounts")) }
         if !metals.items.isEmpty { sections.append(ReportSection(id: "metals", title: "Gold and silver")) }
+        if !points.rows.isEmpty { sections.append(ReportSection(id: "points", title: "Points and miles")) }
         sections.append(ReportSection(id: "spending", title: "Spending"))
         if !cards.cards.isEmpty { sections.append(ReportSection(id: "cards", title: "Cards")) }
         if !worthFixing.isEmpty { sections.append(ReportSection(id: "fixing", title: "Worth fixing")) }
@@ -292,6 +296,31 @@ public struct FinanceReportData: Sendable, Equatable {
         public let colorHexDark: String
 
         public var id: String { name }
+    }
+
+    // MARK: - Points
+
+    public struct PointsSection: Sendable, Equatable {
+        /// "245,000 pts · 80,000 mi".
+        public let totalText: String
+        /// Person by person. Empty when no account had a balance by then.
+        public let rows: [PointsRow]
+    }
+
+    public struct PointsRow: Sendable, Equatable, Identifiable {
+        public let id: String
+        public let name: String
+        public let ownerName: String?
+        /// "Hotel".
+        public let kindName: String
+        /// "41,200 pts".
+        public let balanceText: String
+        /// Since the balance entered before; for a year, since it began. nil for a first balance.
+        public let changeText: String?
+        /// "August 2026" when the month shown has no balance of its own.
+        public let asOfText: String?
+        /// "Mar 3, 2027".
+        public let expiresText: String?
     }
 
     // MARK: - Metals

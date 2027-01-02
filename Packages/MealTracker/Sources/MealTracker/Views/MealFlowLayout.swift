@@ -1,3 +1,4 @@
+import Core
 import SwiftUI
 
 /// Chips set left to right, on to the next row when one won't fit.
@@ -39,6 +40,7 @@ struct MealChip: View {
     var symbol: String?
     var isOn = false
     let action: () -> Void
+    @Environment(\.moduleLayout) private var layout
 
     var body: some View {
         Button(action: action) {
@@ -54,7 +56,8 @@ struct MealChip: View {
             .foregroundStyle(isOn ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
-            .background(isOn ? AnyShapeStyle(MealTrackerModule.accent.color) : AnyShapeStyle(Color.secondary.opacity(0.15)), in: .capsule)
+            .frame(minHeight: layout == .sidebar ? nil : 44)
+            .background(isOn ? AnyShapeStyle(.moduleAccent) : AnyShapeStyle(LayoutColor(phone: Look.soft, mac: .secondary.opacity(0.15))), in: .capsule)
             .contentShape(.capsule)
         }
         // Several share a list row, which would otherwise press them all.

@@ -1,7 +1,7 @@
 import Core
 import SwiftUI
 
-/// Cooking mode's frame: the red block with the recipe's name at the top, a
+/// Cooking mode's frame: the navy block (the Mac's is red) with the recipe's name at the top, a
 /// page that scrolls, and the big buttons pinned to the foot. Every page of
 /// cooking mode is one of these, so what comes before the first line is
 /// another of them, not another screen.
@@ -27,7 +27,7 @@ struct CookingScaffold<Head: View, Page: View, Foot: View>: View {
             .frame(maxWidth: 760)
             .frame(maxWidth: .infinity)
             .foregroundStyle(.white)
-            .background(RecipeColors.accent.ignoresSafeArea(edges: [.top, .horizontal]))
+            .background(Rectangle().fill(RecipeColors.stage).ignoresSafeArea(edges: [.top, .horizontal]))
 
             ScrollView {
                 page
@@ -44,8 +44,8 @@ struct CookingScaffold<Head: View, Page: View, Foot: View>: View {
                 .padding(.bottom, layout == .sidebar ? 16 : 8)
                 .frame(maxWidth: 760)
         }
-        .background(RecipeColors.cookingPage.ignoresSafeArea())
-        .tint(RecipeTrackerModule.accent.color)
+        .background(Rectangle().fill(RecipeColors.cookingPage).ignoresSafeArea())
+        .moduleTint()
     }
 
     /// Past the everyday text sizes the two words took the name's room, and
@@ -112,7 +112,7 @@ struct CookingMainButton: View {
     }
 }
 
-/// How far along something is, white on the red block.
+/// How far along something is, white on the coloured block.
 struct CookingBar: View {
     let progress: Double
     /// A mark part of the way: the first ring of "3-4 mins".
@@ -128,7 +128,7 @@ struct CookingBar: View {
                 if let tick {
                     // White on white once the bar is past it: dark there.
                     Capsule()
-                        .fill(progress > tick ? RecipeColors.accent : .white)
+                        .fill(progress > tick ? AnyShapeStyle(RecipeColors.stage) : AnyShapeStyle(.white))
                         .frame(width: 4, height: 20)
                         .offset(x: proxy.size.width * tick - 2)
                 }

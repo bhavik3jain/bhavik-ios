@@ -1,6 +1,6 @@
 # Multitrack
 
-A personal app with twelve self-contained tracker modules behind one home screen. Ships to iPhone
+A personal app with eleven self-contained tracker modules behind one home screen. Ships to iPhone
 through TestFlight; also builds for the Mac.
 
 | Module | What it does |
@@ -11,11 +11,10 @@ through TestFlight; also builds for the Mac.
 | TV | Track shows, episodes and films, with a catch-up backlog and an upcoming-episode schedule, and keep watch lists with someone — share a list and either of you can add to it, tick things off as watched together, or copy a title into your own library |
 | Fuel | Log fill-ups per vehicle, track MPG and cost, import a Fuelly CSV export |
 | Orders | Track FedEx, UPS and USPS deliveries, with an in-app browser for the ones that can't be read automatically |
-| Points | Track credit card, hotel and airline points for everyone in the household, with balance history, expiry warnings, a reminder on the 1st to update them, and sharing with a partner |
-| Finance | Track net worth month by month — balances, cards, loans, gold and silver, spending and budgets — shared with a partner, live gold and silver prices, and an Export to Numbers on the Mac that fills the old Numbers sheet; every month (and every year) has a report, a web page built on the device that shares as .html or PDF, and on Apple Intelligence devices a written review of what went well, what to watch and what to try next, with one-tap fixes and "Ask about September"; tick a card's charges off against its statement, and verified rows come out filled on the sheet |
-| Recipes | Keep recipes the way you write them down: the note is kept word for word and shown by pan, pot and bowl, with amounts in bold and times as timers; cook from one by ticking off what to take out, then a line at a time, in large type with the screen kept on and timers that ring with the app closed; get reminded the evening before when something has to soak overnight; and share the whole cookbook with a partner |
+| Finance | Track net worth month by month — balances, cards, loans, gold and silver, spending and budgets — shared with a partner, live gold and silver prices, and an Export to Numbers on the Mac that fills the old Numbers sheet; every month (and every year) has a report, a web page built on the device that shares as .html or PDF, and on Apple Intelligence devices a written review of what went well, what to watch and what to try next, with one-tap fixes and "Ask about September"; tick a card's charges off against its statement, and verified rows come out filled on the sheet; credit card, hotel and airline points for each person sit beside the money without counting as it, updated as part of each month, with history and expiry warnings |
+| Recipes | Keep recipes the way you write them down: the note is kept word for word and shown by pan, pot and bowl, with amounts in bold and times as timers; cook from one by ticking off what to take out, then a line at a time, in large type with the screen kept on and timers that ring with the app closed; get reminded the evening before when something has to soak overnight; save what to do ahead (thaw, soak, marinate) for Meals to remind you about; and share the whole cookbook with a partner |
 | To-Do | Plan the week a day at a time, with anything not done by its day showing as overdue under Today; keep undated to-dos in At Some Point and move them into a day (and back) when there's time; and share the whole list with a partner |
-| Meals | Plan lunch and dinner a week at a time, Sunday to Saturday, with something different for anyone who isn't having what everyone else is; keep a list of ideas (paste one in from Notes), see when each was last eaten, look back at earlier weeks, have a week suggested from the last four and your ideas, get a nudge on Saturday to plan the next one, and share it all |
+| Meals | Plan breakfast, lunch, dinner and any extra meals a week at a time, Sunday to Saturday, and move, swap or remove any of them, with something different for anyone who isn't having what everyone else is; keep a list of ideas (paste one in from Notes), see when each was last eaten, look back at earlier weeks, have a week suggested from the last four and your ideas, be reminded when to thaw, soak or marinate for a meal, get a nudge on Saturday to plan the next one, and share it all |
 | Fantasy | Run a fantasy football league's money: buy-ins, each week's winner and whether they've been paid, the champion's share, the end-of-season message, and all-time records — with years of it read out of a pasted note |
 
 Each tracker is its own local Swift package so the modules stay independent and can be developed —
@@ -60,11 +59,10 @@ Packages/
   TVTracker/      Shows, episodes, films, schedule, TMDB lookup, library import, shared watch lists
   FuelTracker/    Vehicles, fill-ups, MPG, Fuelly import
   ParcelTracker/  Parcels, carriers, tracking-number detection
-  PointsTracker/  Household, people, loyalty accounts, balance history, expiry warnings
-  FinanceTracker/ Household, accounts, monthly balances, metals, card transactions, budgets, month JSON
+  FinanceTracker/ Household, accounts, monthly balances, metals, card transactions, budgets, points, month JSON
   RecipeTracker/  Cookbook, recipes kept as typed, note parser, cooking mode, timers, night-before reminders
   TodoTracker/    To-dos by day of the week, overdue, the undated At Some Point list
-  MealTracker/    Weekly lunches and dinners, who's having what, ideas, past weeks, the pasted-list reader
+  MealTracker/    Weekly meals, who's having what, prep steps and reminders, ideas, past weeks, the pasted-list reader
   FantasyTracker/ League, seasons, buy-ins, weekly winners, payouts, records, the pasted-note reader
 scripts/
   finance/        Mac-only Python (uv, Numbers): month JSON <-> the Numbers sheet, "Export Finance to Numbers"; see its README
@@ -114,14 +112,13 @@ reinstalling the app. Two constraints this places on the models, both enforced b
 
 Breaking either one fails at launch when the container loads, not at compile time.
 
-Trips, Explore, Fuel, Points, Finance, Recipes, To-Do, Meals and Fantasy are the exception: they use hand-built Core Data models
-(`TripModel`, `GuideModel`, `FuelModel`, `PointsModel`, `FinanceModel`, `RecipeModel`,
+Trips, Explore, Fuel, Finance, Recipes, To-Do, Meals and Fantasy are the exception: they use hand-built Core Data models
+(`TripModel`, `GuideModel`, `FuelModel`, `FinanceModel`, `RecipeModel`,
 `TodoModel`, `MealModel`, `FantasyModel`) on their own `NSPersistentCloudKitContainer`s,
-so their data can be shared with another iCloud account through a `CKShare`. In Points the shared
-root is the household, so sharing it shares everyone in it — people, accounts and balance history.
-Once you accept a partner's share, new people and accounts you add go into that shared household.
-Finance works the same way: its household (`SharedFinanceHousehold`) is the share root, and sharing it
-shares every owner, account, month, metal item and transaction in it. So does Recipes: the share root is
+so their data can be shared with another iCloud account through a `CKShare`. In Finance the share
+root is the household (`SharedFinanceHousehold`), so sharing it shares every owner, account, month, metal
+item, transaction and points account in it. Once you accept a partner's share, what you add goes into that
+household. So does Recipes: the share root is
 the cookbook (`SharedCookbook`), with every recipe, way of making it and time it was cooked.
 And To-Do: the share root is the list (`SharedTodoList`), so sharing it shares every to-do, both the week
 and At Some Point. Meals' is the planner (`SharedMealPlanner`: every week, person and idea) and Fantasy's the
@@ -233,7 +230,7 @@ foreground, often minutes. Pushes are best-effort — iOS may delay or coalesce 
 background — so there is also a manual refresh:
 
 - pull to refresh on the hub (every tracker), Trips' list and day plan, Fuel's log and garage,
-  Explore's guides, Points, Recipes, To-Do, and Finance's summary and months (just that tracker's store);
+  Explore's guides, Recipes, To-Do, and Finance's summary and months (just that tracker's store);
 - **Settings → Sync**, which shows "Last synced …" next to the iCloud status, with a **Refresh from
   iCloud** button;
 - **View → Refresh from iCloud** (`⌘R`) on the Mac.
@@ -251,6 +248,8 @@ The Trackers widget (small, medium or large) shows up to four trackers: touch an
 Widget, to choose which. Tapping one opens it, except on a small widget showing several, which opens
 the app. The app hands the widget a week of details each time it leaves the screen, so a partner's
 change appears there once the app has been opened again.
+
+The Card Perks widget (those sizes, and the Lock Screen's) shows which credits to use before they reset.
 
 ## Importing
 
@@ -274,9 +273,9 @@ today" when several drop at once — at a time you pick (9:00 by default). It's 
 on, there or from a card on Up Next, and that's when the app asks to send notifications. The bell on
 a show's screen mutes that show; Settings → Shows lists them all. The settings sync across your
 devices, but each device schedules its own notifications and needs its own permission. Tapping one
-opens TV on Up Next. Only the next three weeks are scheduled, at most 40 at a time: iOS keeps an app's
-64 soonest and drops the rest, Finance's monthly reminder takes 12, and Recipes' timers and reminders
-up to 8.
+opens TV on Up Next. Only the next three weeks are scheduled, at most 25 at a time: iOS keeps an app's
+64 soonest and drops the rest, and the app never plans more than 62 — TV's 25, Finance's monthly reminder 6
+and its card perks 6, Recipes' timers and reminders 8, Meals' prep reminders 16 and its Saturday nudge 1.
 
 The alerts can only be as current as TV's episode lists, so those are now refreshed from TMDB: when TV
 opens, when you pull down on Up Next, and on the iPhone in the background. Each show is looked up at
@@ -309,9 +308,48 @@ Apple Intelligence → Trips** turns it off everywhere, and the setting syncs ac
 or on a device without Apple Intelligence, Review Plan is the plain plan check. The switch is hidden
 where the model can never run.
 
+## Meals, extra meals and prep reminders
+
+Every day has breakfast, lunch and dinner, and the day's **+** adds more (a snack, a fourth meal) with a name and
+time of their own. Tap a meal to change it; swipe it (right-click on the Mac) to move it to another day or slot, swap
+it, or remove it. Builds from before this show breakfasts and extra meals as dinners, so update every device first.
+
+**Prep steps** say what to do ahead: thaw, soak, marinate, chop, or your own words, either at a clock time some days
+before ("the night before at 8 PM") or some time before the meal ("3 hours before"). Save them on an idea or a recipe
+and they're copied onto the meal when you plan it, where each can be changed or dropped for that meal alone. An idea
+can link to a saved recipe, which brings the recipe's steps along; a recipe's editor suggests steps it finds in the
+note but never adds one by itself.
+
+Each device plans its own reminders from the shared plan, so moving or removing a meal moves or cancels them — a
+partner's change too, once this device has downloaded it. At most the 16 soonest are scheduled. What's due soon is
+also listed under **To Prep** on the Week screen, with a tick that stays on this device. Usual meal times (8:00, 12:00
+and 18:30 to begin with) are in the week menu, and one meal can have its own. **Settings → Reminders → Meal prep
+reminders** turns them off on this device only.
+
+## Points in Finance
+
+Points accounts live in Finance under **Holdings → Points**: the program, whose it is, the member number, when it
+expires, and its balance month by month. Starting a month lists every open one in month entry, where each takes a new
+balance or **No Change**, and the month can't be finished until they're all done. Points are never counted in net
+worth, budgets or the Numbers sheet.
+
+This replaced the separate Points tracker and starts empty: nothing was copied from it, and what it saved is still in
+iCloud, untouched. A share link made by the old tracker no longer opens, and says so.
+
+## Card perks in Finance
+
+**Holdings → Perks** lists each credit card's credits and benefits: what one is worth, how often it comes back (every
+month, quarter, half-year, year or four years, or just once), and whether it resets by the calendar or on the card's
+renewal day. Tick one off, or use part of it. A card's own settings (**Edit Card**) hold its renewal day, its perks, and
+how many times a year to use it, twice unless changed: its transactions are counted for that, one in each half of the year.
+
+What's about to be lost is due: 7 days ahead for a monthly perk, 14 for a quarterly one, 30 for anything longer. This
+device then sends a notification at 10 AM, and another with three days left, and puts the number due on the app's icon.
+Both can be turned off, or kept to one person's cards, at the bottom of Perks.
+
 ## Suggested meals and Apple Intelligence in Meals
 
-**Suggest Meals** (on the Week screen and in its ••• menu) proposes something for every lunch and dinner still open in
+**Suggest Meals** (on the Week screen and in its ••• menu) proposes something for every lunch and dinner still open (and breakfast, if you plan those) in
 this week or a later one, from the four weeks before and the household's ideas: what's usually had on that day, nothing
 had or planned within five days or twice in a week, and some ideas not had lately. Each says why ("Had for dinner on 3 of
 the last 4 Fridays"). Keep, skip, swap or pick something else; nothing is saved until **Add to Week**, which skips a slot
@@ -365,6 +403,11 @@ All debug-only, and inert unless passed (Product → Scheme → Edit Scheme → 
 | `-InitializeCloudKitSchema YES` | The schema ritual above — opens a status screen, not the app |
 | `-AlertSubscriptionProbe YES` | With `-InMemoryStores YES` on an iCloud-signed build: saves the iCloud alert subscriptions to Development, prints what CloudKit says to each, deletes them, and quits |
 | `-InMemoryStores YES` | The whole app on empty in-memory stores with no iCloud — for looking at an unsigned Mac build; add a seeder to fill it |
+| `-HomeOpen <tracker>`, `-HomeAdd <tracker>`, `-HomePage more`/`edit` | iPhone: opens that tracker, its new-item editor, or that page over home at launch (names as in `SelectedModule`: `todo`, `parcels`, …). With `-InMemoryStores YES`, whose home also runs every seeder asked for at launch |
+| `-HomeSeed YES` | iPhone: runs every seeder asked for at launch on the saved stores too, so changes made while trying the app out are still there next time |
+| `-HomeTiles meals,tv,gym,trips` | iPhone: those four tiles for this launch, top first; saved ones are left alone until Edit home is closed |
+| `-homeFinanceTile spent` | iPhone: what Finance's tile shows for this launch: `left`, `spent`, `categories`, `checklist`, `points` or `perks` |
+| `-HomeDaysAhead 45`, `-TripSeedShift 10` | Home as it would read that many days from now; the sample trips moved that many days later |
 | `-TVSeedShows YES` | Adds sample shows, looked up on TMDB (needs a key; does nothing if any show exists) |
 | `-TVEpisodeAlertProbe YES` | With `-InMemoryStores YES` (add `-TVSeedShows YES` to fill it): one refresh from TMDB that ignores the 12-hour wait (none without a key), then prints TV's new-episode alert plan and what's pending with the system; add `-TVEpisodeAlertProbeQuit YES` to quit after |
 | `-GymSeed YES` | Adds a Push Day routine and three finished workouts over the last two weeks, one with two sets left blank, and two treadmill runs (does nothing if any workout exists) |
@@ -372,12 +415,11 @@ All debug-only, and inert unless passed (Product → Scheme → Edit Scheme → 
 | `-ParcelSeed YES` | Adds sample orders |
 | `-TripSeed YES` | Adds four trips, one under way today with six ideas for Nearby (does nothing if any trip exists) |
 | `-ExploreSeed YES` | Adds three guides with real places (does nothing if any guide exists) |
-| `-PointsSeed YES` | Adds a sample household with people and points accounts (does nothing if any account exists) |
 | `-TVListSeed YES` | Adds two watch lists, one holding the same show twice so opening it shows the fold (does nothing if any list exists) |
-| `-FinanceSeed YES` | Adds a sample household with accounts, cards, metals, budgets and twelve months — eleven finished with spending, the current one open — set up to trip most of the report's findings (does nothing if any household has data) |
+| `-FinanceSeed YES` | Adds a sample household with accounts, cards, metals, budgets, six points accounts and twelve months — eleven finished with spending, the current one open — set up to trip most of the report's findings (does nothing if any household has data) |
 | `-RecipeSeed YES` | Adds twelve made-up recipes, one for each shape a note comes in, two with two ways of making them and three cooked lately (does nothing if any recipe exists) |
 | `-TodoSeed YES` | Adds fourteen made-up to-dos: two overdue, the rest over today, this week, next week and At Some Point (does nothing if any to-do exists) |
-| `-MealSeed YES` | Adds a made-up household of four, four past weeks with habits for Suggest Meals to find, this one part-planned and about 25 ideas (does nothing if there's already a plan) |
+| `-MealSeed YES` | Adds a made-up household of four, four past weeks with habits for Suggest Meals to find, this one part-planned with an extra meal and prep steps, and about 25 ideas (does nothing if there's already a plan) |
 | `-MealSeedJoined YES` | With `-InMemoryStores YES -MealSeed YES`: that household is someone else's, joined by a person with a small plan of their own. Add `-MacOpenFirstItem YES` to open Household |
 | `-MealSeedSecondPlan YES` | With `-InMemoryStores YES -MealSeed YES`: adds a second plan of the same person's, to see it moved into the household |
 | `-MealAdvisorStub YES` | A made-up chooser in place of Apple Intelligence, for Suggest Meals |
@@ -403,7 +445,7 @@ Each module carries its own suite. Run one the way CI does:
 cd Packages/FuelTracker && xcodebuild test -scheme FuelTracker -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
 ```
 
-Swap in `Core`, `GymTracker`, `TVTracker`, `ParcelTracker`, `TripTracker`, `ExploreTracker`, `PointsTracker`, `FinanceTracker`, `RecipeTracker`, `TodoTracker`, `MealTracker` or `FantasyTracker` for the others.
+Swap in `Core`, `GymTracker`, `TVTracker`, `ParcelTracker`, `TripTracker`, `ExploreTracker`, `FinanceTracker`, `RecipeTracker`, `TodoTracker`, `MealTracker` or `FantasyTracker` for the others.
 
 Two tests read a real note and skip by name without one: `TEST_RUNNER_MEAL_IDEAS_FILE=<path>` (Meals, a pasted
 list of ideas) and `TEST_RUNNER_FANTASY_NOTES_FILE=<path>` (Fantasy, a pasted league note). Keep both files out of

@@ -59,16 +59,18 @@ struct AddPlaceView: View {
         }
     }
 
+    @Environment(\.moduleLayout) private var layout
+
     var body: some View {
         SheetStack {
-            Form {
+            ModuleForm {
                 Section {
                     TextField("Search Apple Maps", text: $search.query)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
                         .focused($isSearchFocused)
                 } header: {
-                    Text("to \(guide.name)")
+                    Text(layout == .sidebar ? "to \(guide.name)" : guide.name)
                         .textCase(nil)
                 } footer: {
                     Text(searchFootnote)
@@ -89,7 +91,7 @@ struct AddPlaceView: View {
                                 Spacer()
                                 if chosen == .manual {
                                     Image(systemName: "checkmark")
-                                        .foregroundStyle(ExploreTrackerModule.accent.color)
+                                        .foregroundStyle(.moduleAccent)
                                 }
                             }
                         }
@@ -130,6 +132,7 @@ struct AddPlaceView: View {
                         .lineLimit(1...4)
                 }
             }
+            .phonePage()
             .navigationTitle("Add a Place")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -158,7 +161,7 @@ struct AddPlaceView: View {
             HStack(spacing: 12) {
                 Image(systemName: "mappin.circle.fill")
                     .font(.title3)
-                    .foregroundStyle(ExploreTrackerModule.accent.color)
+                    .foregroundStyle(.moduleAccent)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(result.title)
                         .foregroundStyle(.primary)
@@ -174,7 +177,7 @@ struct AddPlaceView: View {
                     ProgressView()
                 } else if case .found(let id, _) = chosen, id == result.id {
                     Image(systemName: "checkmark")
-                        .foregroundStyle(ExploreTrackerModule.accent.color)
+                        .foregroundStyle(.moduleAccent)
                 }
             }
             .contentShape(Rectangle())

@@ -10,7 +10,8 @@ public extension MealTrackerModule {
     }
 
     /// What long-pressing Meals on the home screen shows: today's lunch and
-    /// dinner, and tomorrow's dinner.
+    /// dinner, tomorrow's dinner, and today's breakfast and extras when there
+    /// are any.
     @MainActor
     static func homePeek(entries: [SharedMealEntry], container: NSPersistentCloudKitContainer?, asOf now: Date = .now) -> some View {
         MealHomePeek(glance: MealGlance(entries, container: container, asOf: now))
@@ -31,8 +32,10 @@ struct MealHomePeek: View {
         ModulePeekCard(accent: MealTrackerModule.accent, icon: MealTrackerModule.symbolName) {
             if glance.hasAny {
                 VStack(alignment: .leading, spacing: 12) {
+                    if !glance.breakfast.isEmpty { PeekRow(glance.breakfast.summary, detail: "Breakfast today") }
                     PeekRow(glance.lunch.summary, detail: "Lunch today")
                     PeekRow(glance.dinner.summary, detail: "Dinner tonight")
+                    ForEach(glance.extras) { PeekRow($0.summary, detail: "\($0.title) today") }
                     PeekRow(glance.tomorrow.summary, detail: "Dinner tomorrow")
                 }
             } else {
@@ -51,7 +54,7 @@ struct MealOverviewCard: View {
             if !glance.hasAny {
                 OverviewEmptyState(
                     glance.isWaiting ? "No shared meals yet" : "Nothing planned yet",
-                    message: glance.isWaiting ? "Nothing has arrived from the shared household." : "Plan the week's lunches and dinners."
+                    message: glance.isWaiting ? "Nothing has arrived from the shared household." : "Plan what the week's meals are."
                 )
             } else {
                 VStack(alignment: .leading, spacing: 4) {

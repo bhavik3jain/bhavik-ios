@@ -1,3 +1,4 @@
+import Core
 import Foundation
 
 /// Seven days, always Sunday to Saturday.
@@ -44,6 +45,19 @@ enum MealDayText {
     /// "Mon 21 Dec 2026".
     static func full(_ day: MealDay, calendar: Calendar = .current, locale: Locale = .current) -> String {
         day.date(in: calendar).formatted(style(calendar, locale).weekday(.abbreviated).day().month(.abbreviated).year())
+    }
+
+    /// "Today at 8:00 PM", "Was due today at 3:30 PM".
+    static func due(_ date: Date, asOf now: Date = .now, calendar: Calendar = .current, locale: Locale = .current) -> String {
+        let (day, today) = (MealDay(date, in: calendar), MealDay(now, in: calendar))
+        let name = switch today.days(until: day) {
+        case -1: "yesterday"
+        case 0: "today"
+        case 1: "tomorrow"
+        default: short(day, calendar: calendar, locale: locale)
+        }
+        let text = "\(name) at \(ClockTime.text(ClockTime.minute(of: date, calendar: calendar), calendar: calendar, locale: locale))"
+        return date <= now ? "Was due \(text)" : text.prefix(1).uppercased() + text.dropFirst()
     }
 
     /// "20 – 26 Dec 2026".

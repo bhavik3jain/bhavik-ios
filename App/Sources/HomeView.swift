@@ -7,7 +7,6 @@ import FuelTracker
 import GymTracker
 import MealTracker
 import ParcelTracker
-import PointsTracker
 import RecipeTracker
 import SwiftData
 import SwiftUI
@@ -80,20 +79,9 @@ struct HomeView: View {
         SharedGuide.fetchRequest(sortDescriptors: [NSSortDescriptor(keyPath: \SharedGuide.createdAt, ascending: false)])
     )
     private var guides: [SharedGuide] { guideFetch.results }
-    // Points is Core Data too — see BhavikApp.init()'s pointsContainer and
-    // its own `\.pointsManagedObjectContext` key, the same reasoning as
-    // Explore's `exploreContext`/`guideFetch` above.
-    @Environment(\.pointsManagedObjectContext) private var pointsContext
-    // The container itself, for Points' Share button and sharing-status
-    // badges — same reasoning as `fuelPersistentContainer` above.
-    @Environment(\.pointsPersistentContainer) private var pointsPersistentContainer
-    @StateObject private var pointsAccountFetch = ManagedObjectFetch<SharedPointsAccount>(
-        SharedPointsAccount.fetchRequest(sortDescriptors: [NSSortDescriptor(keyPath: \SharedPointsAccount.createdAt, ascending: true)])
-    )
-    private var pointsAccounts: [SharedPointsAccount] { pointsAccountFetch.results }
     // Finance is Core Data too — see BhavikApp.init()'s financeContainer and
     // its own `\.financeManagedObjectContext` key, the same reasoning as
-    // Points' `pointsContext`/`pointsAccountFetch` above. Every household's
+    // Explore's `exploreContext`/`guideFetch` above. Every household's
     // months come back; the peek and detail keep the household the module
     // shows (which is why they take the container) and pick its newest.
     @Environment(\.financeManagedObjectContext) private var financeContext
@@ -111,7 +99,7 @@ struct HomeView: View {
     @Environment(\.tvListPersistentContainer) private var tvListPersistentContainer
     // Recipes is Core Data too — see BhavikApp.init()'s recipesContainer and
     // its own `\.recipesManagedObjectContext` key, the same reasoning as
-    // Points' `pointsContext`/`pointsAccountFetch` above.
+    // Explore's `exploreContext`/`guideFetch` above.
     @Environment(\.recipesManagedObjectContext) private var recipesContext
     // The container itself, for Recipes' Share with Partner and its "Shared"
     // badge — same reasoning as `fuelPersistentContainer` above.
@@ -121,8 +109,8 @@ struct HomeView: View {
     )
     private var recipes: [SharedRecipe] { recipeFetch.results }
     // To-Do is Core Data too — see BhavikApp.init()'s todoContainer and its
-    // own `\.todoManagedObjectContext` key, the same reasoning as Points'
-    // `pointsContext`/`pointsAccountFetch` above. Every to-do comes back; the
+    // own `\.todoManagedObjectContext` key, the same reasoning as Explore's
+    // `exploreContext`/`guideFetch` above. Every to-do comes back; the
     // module picks out today's and the overdue ones.
     @Environment(\.todoManagedObjectContext) private var todoContext
     // The container itself, for To-Do's Share button and its "Shared" badge —
@@ -133,7 +121,7 @@ struct HomeView: View {
     )
     private var todos: [SharedTodoItem] { todoFetch.results }
     // Meals is Core Data too — see BhavikApp.init()'s mealsContainer and its
-    // own `\.mealsManagedObjectContext` key, the same reasoning as Points'.
+    // own `\.mealsManagedObjectContext` key, the same reasoning as Explore's.
     @Environment(\.mealsManagedObjectContext) private var mealsContext
     @Environment(\.mealsPersistentContainer) private var mealsPersistentContainer
     @StateObject private var mealFetch = ManagedObjectFetch<SharedMealEntry>(
@@ -148,8 +136,8 @@ struct HomeView: View {
         SharedFantasySeason.fetchRequest(sortDescriptors: [NSSortDescriptor(keyPath: \SharedFantasySeason.year, ascending: false)])
     )
     private var fantasySeasons: [SharedFantasySeason] { fantasySeasonFetch.results }
-    /// What the phone's list and peeks take as now for To-Do, whose line is all
-    /// about today. Left to whenever the list was last drawn, an app kept open
+    /// What the phone's tiles and peeks take as now. Left to whenever home was
+    /// last drawn, an app kept open
     /// overnight still said "3 today" of yesterday's.
     @State private var hubNow = Date.now
     @Environment(\.scenePhase) private var hubScenePhase
@@ -170,9 +158,24 @@ struct HomeView: View {
     #endif
 
     #if os(iOS)
-    /// Regular on the open iPhone Duo's inner display, where the hub is the
-    /// Overview's cards rather than the list.
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    /// Home's four tiles, set from Edit Home.
+    @ObservedObject private var homeLayoutStore = HomeLayoutStore.shared
+    /// More or Edit Home, over home.
+    @State private var homePage: HomePage?
+    /// The editor home's + or a tile's button opened.
+    @State private var homeAdd: HomeAdd?
+    /// A tracker to open once what's over home has closed.
+    @State private var waitingModule: SelectedModule?
+    @Environment(\.modelContext) private var modelContext
+    @FetchRequest(sortDescriptors: []) private var tripWishes: FetchedResults<SharedTripWish>
+    /// One is enough to know there are some.
+    @Query(Self.anyArchivedParcel) private var archivedParcels: [Parcel]
+
+    private static var anyArchivedParcel: FetchDescriptor<Parcel> {
+        var descriptor = FetchDescriptor<Parcel>(predicate: #Predicate { $0.isArchived })
+        descriptor.fetchLimit = 1
+        return descriptor
+    }
     #endif
 
     var body: some View {
@@ -195,11 +198,6 @@ struct HomeView: View {
         .task(id: exploreContext) {
             guard let exploreContext else { return }
             guideFetch.start(context: exploreContext)
-        }
-        // Starts (or restarts) the Points fetch, same reasoning again.
-        .task(id: pointsContext) {
-            guard let pointsContext else { return }
-            pointsAccountFetch.start(context: pointsContext)
         }
         // Starts (or restarts) the Finance fetch, same reasoning again.
         .task(id: financeContext) {
@@ -227,6 +225,10 @@ struct HomeView: View {
         }
         .showsShareAcceptOutcome()
         .sheet(isPresented: $isAddingFinanceTransaction) {
+            #if os(iOS)
+            openWaitingModule()
+            #endif
+        } content: {
             if let financeContext, let financePersistentContainer {
                 FinanceTrackerModule.addTransactionView(context: financeContext, container: financePersistentContainer)
             }
@@ -235,9 +237,13 @@ struct HomeView: View {
         // selection the hub row, the Mac sidebar and ⌘1… set. `initial`, so
         // a tap that launched the app is picked up once the hub exists.
         .onChange(of: notificationRouter.moduleToOpen, initial: true) { _, raw in
-            guard let raw, let module = SelectedModule(rawValue: raw) else { return }
+            guard let raw, let module = SelectedModule(rawValue: RetiredTracker.current(raw)) else { return }
             notificationRouter.moduleToOpen = nil
+            #if os(macOS)
             selectedModule = module
+            #else
+            show(module)
+            #endif
         }
         // What's on screen, so a notification about it is held back while
         // the app is in front — see SharedChangeNotificationDelegate.
@@ -248,86 +254,230 @@ struct HomeView: View {
         // A tap on a tracker in the Home Screen widget. The same way in as a
         // tapped notification.
         .onOpenURL { url in
-            if let id = TrackerLink.trackerID(url) { notificationRouter.moduleToOpen = id }
+            guard let id = TrackerLink.trackerID(url) else { return }
+            // Card perks have a widget of their own, and live in Finance.
+            if id == CardPerksRouter.trackerID { CardPerksRouter.shared.isPending = true }
+            notificationRouter.moduleToOpen = id == CardPerksRouter.trackerID ? SelectedModule.finance.rawValue : id
         }
         // Only on the way out. A launch passes through `.inactive` too, before
-        // anything has been fetched, and would write twelve empty trackers.
+        // anything has been fetched, and would write eleven empty trackers.
         .onChange(of: hubScenePhase) { old, _ in
             if old == .active { HomeWidgetSnapshot.save(detail: widgetDetail) }
         }
         #endif
     }
 
-    // MARK: - iOS: hub list, modules as a full-screen cover
+    // MARK: - iOS: home's tiles, modules as a full-screen cover
 
     #if os(iOS)
     private var iOSBody: some View {
-        NavigationStack {
-            Group {
-                // The open iPhone Duo's inner display is regular width: the
-                // Overview's cards there, the list everywhere else — and the
-                // list again the moment the phone folds shut.
-                if horizontalSizeClass == .regular {
-                    HubDashboard(modules: layoutStore.visibleModules, isTall: overviewCardIsTall) { module, now in
-                        overviewCard(for: module, asOf: now)
-                    } menu: { module in
-                        contextMenuItems(for: module)
-                    }
-                } else {
-                    hubList
-                }
+        // The order the trackers are in everywhere but the tiles themselves.
+        let visible = HomeLayout.ordered(layoutStore.layout, known: SelectedModule.allCases.map(\.rawValue))
+        let tiles = homeLayoutStore.layout.tiles(visible: visible).compactMap(SelectedModule.init(rawValue:))
+        let others = homeLayoutStore.layout.others(visible: visible).compactMap(SelectedModule.init(rawValue:))
+        return PhoneHome(
+            tiles: tiles,
+            others: others,
+            now: hubNow,
+            tile: { homeTile(for: $0) },
+            perform: perform,
+            openPage: { homePage = $0 },
+            peek: peek,
+            menu: tileMenu
+        )
+        // Every store at once, not `.refreshesFromCloud()`: this screen's
+        // `\.managedObjectContext` is Trips' alone, and the tiles come from
+        // every tracker.
+        .refreshable { await syncMonitor?.refresh() }
+        .fullScreenCover(item: $selectedModule) { module in
+            moduleContent(for: module)
+                .presentsShareSheets()
+                // A tapped notification's list of changes, over the
+                // tracker it opened — see SharedChangeDigest.
+                .showsSharedChangeDigest(moduleID: module.rawValue, tint: Look.blue)
+        }
+        .sheet(item: $homePage, onDismiss: openWaitingModule) { page in
+            switch page {
+            case .more:
+                MoreView(others: others, fact: { homeTile(for: $0).fact }, open: show) { homePage = .edit }
+            case .edit:
+                EditHomeView(
+                    tiles: tiles,
+                    visible: visible.compactMap(SelectedModule.init(rawValue:)),
+                    hidesSome: !layoutStore.layout.hidden.isEmpty,
+                    save: { homeLayoutStore.save(homeLayoutStore.layout.adopting($0, visible: visible)) }
+                )
             }
-            // Every store at once, not `.refreshesFromCloud()`: this list's
-            // `\.managedObjectContext` is Trips' alone, and the hub's counts come
-            // from every tracker.
-            .refreshable { await syncMonitor?.refresh() }
-            .navigationTitle("Trackers")
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    NavigationLink {
-                        AppSettingsView()
-                    } label: {
-                        Image(systemName: "gearshape")
-                    }
-                    .accessibilityLabel("Settings")
-                }
+        }
+        .sheet(item: $homeAdd, onDismiss: openWaitingModule) { addView(for: $0).tint(Look.blue) }
+        // Not promised on the main thread.
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: DispatchQueue.main)) { _ in
+            hubNow = Self.homeTime
+        }
+        .onChange(of: hubScenePhase) { _, phase in
+            if phase == .active { hubNow = Self.homeTime }
+        }
+        .onChange(of: selectedModule) { _, module in
+            if module == nil { hubNow = Self.homeTime }
+        }
+        // The tiles say when: a meal passes, a prep step falls due.
+        .task {
+            while (try? await Task.sleep(for: .seconds(60))) != nil {
+                if hubScenePhase == .active, selectedModule == nil { hubNow = Self.homeTime }
             }
-            .fullScreenCover(item: $selectedModule) { module in
-                moduleContent(for: module)
-                    .presentsShareSheets()
-                    // A tapped notification's list of changes, over the
-                    // tracker it opened — see SharedChangeDigest.
-                    .showsSharedChangeDigest(moduleID: module.rawValue, tint: module.accent.color)
+        }
+        .onAppear { hubNow = Self.homeTime }
+        #if DEBUG
+        .task { await seedForHome() }
+        #endif
+    }
+
+    /// Now, or with `-HomeDaysAhead 45` in a debug build that many days on:
+    /// the way to see what home says once nothing is coming up.
+    private static var homeTime: Date {
+        #if DEBUG
+        .now.addingTimeInterval(Double(UserDefaults.standard.integer(forKey: "HomeDaysAhead")) * 86_400)
+        #else
+        .now
+        #endif
+    }
+
+    #if DEBUG
+    /// Runs the seeds the launch asked for, on in-memory stores, or with
+    /// `-HomeSeed YES` on the real ones too, where what's tried out is kept.
+    /// They wait for their tracker to be opened otherwise, and home had nothing
+    /// to show until every one of them had been.
+    private func seedForHome() async {
+        guard InMemoryStoresLaunch.isRequested || UserDefaults.standard.bool(forKey: "HomeSeed") else { return }
+        if GymDebugSeed.isRequested {
+            ExerciseSeed.seedIfNeeded(context: modelContext)
+            GymDebugSeed.run(context: modelContext)
+        }
+        if ParcelDebugSeed.isRequested { ParcelDebugSeed.run(context: modelContext) }
+        // Not `isRequested` for these three, which a simulator that has ever
+        // opened them on a real store answers no for good; these are empty.
+        if UserDefaults.standard.bool(forKey: "TripSeed") { TripDebugSeed.run(context: tripContext) }
+        if let fuelContext, UserDefaults.standard.bool(forKey: "FuelSeedCSV") { FuelDebugSeed.run(context: fuelContext) }
+        if let exploreContext, UserDefaults.standard.bool(forKey: "ExploreSeed") { ExploreDebugSeed.run(context: exploreContext) }
+        if let financeContext, FinanceDebugSeed.isRequested { FinanceDebugSeed.run(context: financeContext, container: financePersistentContainer) }
+        if let recipesContext, RecipeDebugSeed.isRequested { RecipeDebugSeed.run(context: recipesContext, container: recipesPersistentContainer) }
+        if let todoContext, TodoDebugSeed.isRequested { TodoDebugSeed.run(context: todoContext, container: todoPersistentContainer) }
+        if let mealsContext, MealDebugSeed.isRequested { MealDebugSeed.run(context: mealsContext, container: mealsPersistentContainer) }
+        if let fantasyContext, FantasyDebugSeed.isRequested { FantasyDebugSeed.run(context: fantasyContext, container: fantasyPersistentContainer) }
+        // No key: the made-up show, offline.
+        if TVTracker.DebugSeed.isRequested { await TVTracker.DebugSeed.run(context: modelContext, apiKey: "") }
+        // `-HomeOpen meals`, `-HomeAdd fuel` (a tracker, or its editor) and
+        // `-HomePage more` or `edit`: reached with no tap to send.
+        let arguments = UserDefaults.standard
+        if let page = arguments.string(forKey: "HomePage").flatMap(HomePage.init) { homePage = page }
+        if let module = arguments.string(forKey: "HomeOpen").flatMap(SelectedModule.init) { perform(module, .open) }
+        if let module = arguments.string(forKey: "HomeAdd").flatMap(SelectedModule.init) { perform(module, .add()) }
+    }
+    #endif
+
+    /// Opens a tracker, over whatever home has open. A cover can't come up
+    /// while a sheet is there: More is closed first, and an editor with
+    /// something typed in it is left until it's done with.
+    private func show(_ module: SelectedModule) {
+        guard homePage != nil || homeAdd != nil || isAddingFinanceTransaction else {
+            selectedModule = module
+            return
+        }
+        waitingModule = module
+        homePage = nil
+    }
+
+    private func openWaitingModule() {
+        guard homePage == nil, homeAdd == nil, !isAddingFinanceTransaction, let module = waitingModule else { return }
+        waitingModule = nil
+        selectedModule = module
+    }
+
+    /// A tile's long-press menu: the tracker's own, and for Finance what its
+    /// tile shows.
+    @ViewBuilder
+    private func tileMenu(for module: SelectedModule) -> some View {
+        contextMenuItems(for: module)
+        if module == .finance {
+            Menu("Tile Shows", systemImage: "rectangle.on.rectangle") {
+                FinanceTilePicker(store: homeLayoutStore)
             }
         }
     }
 
-    private var hubList: some View {
-        List {
-            ForEach(layoutStore.visibleModules) { module in
-                ModuleRow(
-                    accent: module.accent,
-                    icon: module.icon,
-                    detail: detail(for: module)
-                ) { selectedModule = module }
-                    // Each row peeks on a long press: the module's own summary
-                    // card, fed from the queries above so no module reads
-                    // another's data.
-                    .contextMenu {
-                        contextMenuItems(for: module)
-                    } preview: {
-                        peek(for: module)
-                    }
+    private func homeTile(for module: SelectedModule) -> HomeTile {
+        switch module {
+        case .trips: TripTrackerModule.homeTile(trips: trips, wishes: Array(tripWishes), asOf: hubNow)
+        case .explore: ExploreTrackerModule.homeTile(guides: guides)
+        case .gym: GymTrackerModule.homeTile(sessions: sessions, asOf: hubNow)
+        case .tv: TVTrackerModule.homeTile(shows: shows, unwatched: episodes, asOf: hubNow)
+        case .parcels: ParcelTrackerModule.homeTile(parcels: parcels, hasArchived: !archivedParcels.isEmpty, asOf: hubNow)
+        case .fuel: FuelTrackerModule.homeTile(vehicles: vehicles, asOf: hubNow)
+        case .finance: FinanceTrackerModule.homeTile(homeLayoutStore.financeStyle, months: financeMonths, container: financePersistentContainer, asOf: hubNow)
+        case .recipes: RecipeTrackerModule.homeTile(recipes: recipes, asOf: hubNow)
+        case .todo: TodoTrackerModule.homeTile(items: todos, asOf: hubNow)
+        case .meals: MealTrackerModule.homeTile(entries: meals, container: mealsPersistentContainer!, asOf: hubNow)
+        case .fantasy: FantasyTrackerModule.homeTile(seasons: fantasySeasons, asOf: hubNow)
+        }
+    }
+
+    private func isTile(_ module: SelectedModule) -> Bool {
+        let visible = HomeLayout.ordered(layoutStore.layout, known: SelectedModule.allCases.map(\.rawValue))
+        return homeLayoutStore.layout.tiles(visible: visible).contains(module.rawValue)
+    }
+
+    private func perform(_ module: SelectedModule, _ action: HomeTile.Action) {
+        switch action {
+        case .open:
+            // Its tile is about perks, so that's what it opens.
+            if module == .finance, homeLayoutStore.financeStyle == .perks, isTile(module) {
+                CardPerksRouter.shared.isPending = true
             }
+            show(module)
+        case .tick(let id):
+            switch module {
+            case .todo: TodoTrackerModule.tick(id, in: todos, context: todoContext!, container: todoPersistentContainer!)
+            case .finance: FinanceTrackerModule.usePerk(id, context: financeContext!, container: financePersistentContainer!)
+            case .tv: TVTrackerModule.tick(id, in: episodes, context: modelContext)
+            default: break
+            }
+        case .add(let what):
+            // Nowhere of theirs to add to: the tracker says why.
+            let canAdd = switch module {
+            case .finance where what == FinanceTrackerModule.addsBudget:
+                FinanceTrackerModule.canAddBudget(months: financeMonths, container: financePersistentContainer!)
+            case .finance: FinanceTrackerModule.canAddTransaction(context: financeContext, container: financePersistentContainer)
+            case .todo: TodoTrackerModule.canAdd(context: todoContext!, container: todoPersistentContainer!)
+            case .fantasy: FantasyTrackerModule.canAdd(context: fantasyContext!, container: fantasyPersistentContainer!)
+            default: true
+            }
+            if canAdd { homeAdd = HomeAdd(module: module, what: what) } else { show(module) }
         }
-        // Not promised on the main thread.
-        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: DispatchQueue.main)) { _ in
-            hubNow = .now
+    }
+
+    /// A tracker's editor on its own, over home. Each is handed its tracker's
+    /// store, as `moduleContent(for:)` does: this level's own is Trips'.
+    @ViewBuilder
+    private func addView(for add: HomeAdd) -> some View {
+        switch add.module {
+        case .trips: TripTrackerModule.addView(context: tripContext, container: tripPersistentContainer!)
+        case .explore: ExploreTrackerModule.addView(context: exploreContext!, container: explorePersistentContainer!)
+        case .gym: GymTrackerModule.addView()
+        case .tv: TVTrackerModule.addView()
+        case .parcels: ParcelTrackerModule.addView()
+        case .fuel: FuelTrackerModule.addView(add.what, vehicles: vehicles, context: fuelContext!, container: fuelPersistentContainer!)
+        case .finance:
+            if add.what == FinanceTrackerModule.addsBudget {
+                FinanceTrackerModule.addBudgetView(months: financeMonths, context: financeContext!, container: financePersistentContainer!)
+            } else {
+                FinanceTrackerModule.addTransactionView(context: financeContext!, container: financePersistentContainer!)
+            }
+        case .recipes: RecipeTrackerModule.addView(context: recipesContext!, container: recipesPersistentContainer!)
+        case .todo: TodoTrackerModule.addView(context: todoContext!, container: todoPersistentContainer!)
+        case .meals: MealTrackerModule.addView(context: mealsContext!, container: mealsPersistentContainer!)
+        case .fantasy:
+            FantasyTrackerModule.addView(seasons: fantasySeasons, context: fantasyContext!, container: fantasyPersistentContainer!)
         }
-        .onChange(of: hubScenePhase) { _, phase in
-            if phase == .active { hubNow = .now }
-        }
-        .onAppear { hubNow = .now }
     }
     #endif
 
@@ -427,13 +577,15 @@ struct HomeView: View {
         .onAppear {
             guard let raw = UserDefaults.standard.string(forKey: "MacOpenTracker") else { return }
             let parts = raw.split(separator: "/").map(String.init)
-            guard let first = parts.first, let module = SelectedModule(rawValue: first) else { return }
+            guard let first = parts.first, let module = SelectedModule(rawValue: RetiredTracker.current(first)) else { return }
             if module == .trips, parts.count > 1, parts[1] == "next" {
                 openTripID = trips
                     .filter { !$0.isArchived && $0.endDate >= .now }
                     .min { $0.startDate < $1.startDate }?
                     .objectID
                 if parts.count > 2, let section = TripSection(rawValue: parts[2]) { tripSection = section }
+            } else if module == .finance, parts.count > 1, parts[1] == "perks" {
+                CardPerksRouter.shared.isPending = true
             } else if parts.count > 1 {
                 macSections[module] = parts[1]
             }
@@ -461,7 +613,6 @@ struct HomeView: View {
         switch selectedModule {
         case .fuel: fuelContext ?? tripContext
         case .explore: exploreContext ?? tripContext
-        case .points: pointsContext ?? tripContext
         case .finance: financeContext ?? tripContext
         // A list and its titles are pushed screens: without this they'd
         // fetch watch lists from Trips' store.
@@ -545,13 +696,14 @@ struct HomeView: View {
                 return day <= today
             }
             return due > 0 ? String(due) : nil
-        case .gym, .points, .meals, .fantasy: return nil
+        case .gym, .meals, .fantasy: return nil
         }
     }
     #endif
 
-    // MARK: - Overview cards: the Mac's Overview and the open Duo's hub
+    // MARK: - Overview cards: the Mac's Overview
 
+    #if os(macOS)
     /// Each tracker's Overview card, fed from the queries above so no module
     /// reads another's data — the same arrangement as the phone's peeks.
     @ViewBuilder
@@ -560,13 +712,8 @@ struct HomeView: View {
         switch module {
         case .trips:
             TripTrackerModule.overviewCard(trips: trips, asOf: now) { id, section in
-                // The phone's Trips opens on its list: the trip bindings are
-                // the Mac sidebar's alone, and TripRootView ignores them in
-                // the tab layout.
-                #if os(macOS)
                 openTripID = id
                 tripSection = section
-                #endif
                 selectedModule = .trips
             }
         case .explore: ExploreTrackerModule.overviewCard(guides: guides, open: open)
@@ -575,7 +722,6 @@ struct HomeView: View {
         case .gym: GymTrackerModule.overviewCard(sessions: sessions, asOf: now, open: open)
         case .tv: TVTrackerModule.overviewCard(shows: shows, episodes: episodes, asOf: now, open: open)
         case .parcels: ParcelTrackerModule.overviewCard(parcels: parcels, open: open)
-        case .points: PointsTrackerModule.overviewCard(accounts: pointsAccounts, asOf: now, open: open)
         case .recipes: RecipeTrackerModule.overviewCard(recipes: recipes, asOf: now, open: open)
         case .todo: TodoTrackerModule.overviewCard(items: todos, asOf: now, open: open)
         case .meals: MealTrackerModule.overviewCard(entries: meals, container: mealsPersistentContainer, asOf: now, open: open)
@@ -588,6 +734,7 @@ struct HomeView: View {
     private func overviewCardIsTall(_ module: SelectedModule, asOf now: Date) -> Bool {
         module == .trips && !TripTrackerModule.sidebarTrips(trips, asOf: now).underWay.isEmpty
     }
+    #endif
 
     // MARK: - Shared: which module is which
 
@@ -634,12 +781,6 @@ struct HomeView: View {
             // before any view (this one included) exists. One section, so
             // nothing for the sidebar to pick.
             ExploreTrackerModule.rootView(context: exploreContext!, container: explorePersistentContainer!)
-        case .points:
-            // Always set by the time a module can be opened — BhavikApp's
-            // WindowGroup sets `\.pointsManagedObjectContext` and
-            // `\.pointsPersistentContainer` unconditionally in `.init()`,
-            // before any view (this one included) exists.
-            PointsTrackerModule.rootView(context: pointsContext!, container: pointsPersistentContainer!, section: section)
         case .finance:
             // Always set by the time a module can be opened — BhavikApp's
             // WindowGroup sets `\.financeManagedObjectContext` and
@@ -677,7 +818,6 @@ struct HomeView: View {
         case .tv: tvDetail
         case .parcels: parcelDetail
         case .fuel: fuelDetail
-        case .points: PointsTrackerModule.homeDetail(accounts: pointsAccounts)
         case .finance: FinanceTrackerModule.homeDetail(months: financeMonths, container: financePersistentContainer)
         case .recipes: RecipeTrackerModule.homeDetail(recipes: recipes)
         case .todo: TodoTrackerModule.homeDetail(items: todos, asOf: hubNow)
@@ -695,7 +835,6 @@ struct HomeView: View {
         case .tv: TVTrackerModule.homePeek(episodes: episodes)
         case .parcels: ParcelTrackerModule.homePeek(parcels: parcels)
         case .fuel: FuelTrackerModule.homePeek(vehicles: vehicles)
-        case .points: PointsTrackerModule.homePeek(accounts: pointsAccounts)
         case .finance: FinanceTrackerModule.homePeek(months: financeMonths, container: financePersistentContainer)
         case .recipes: RecipeTrackerModule.homePeek(recipes: recipes)
         case .todo: TodoTrackerModule.homePeek(items: todos, asOf: hubNow)
@@ -757,11 +896,6 @@ struct HomeView: View {
             .init(headline: detail(for: module), lines: ParcelTrackerModule.widgetLines(parcels: parcels))
         case .fuel:
             .init(headline: detail(for: module), lines: FuelTrackerModule.widgetLines(vehicles: vehicles))
-        case .points:
-            .init(
-                headline: PointsSummary.homeDetail(for: pointsAccounts, asOf: now),
-                lines: PointsTrackerModule.widgetLines(accounts: pointsAccounts, asOf: now)
-            )
         case .finance:
             .init(
                 headline: detail(for: module),
@@ -813,13 +947,13 @@ enum SelectedModule: String, Identifiable, Hashable, CaseIterable {
     case parcels
     case fuel
     // Last, so an existing saved layout picks it up at the end of the list.
-    case points
-    // Last for the same reason.
+    // Points was a tracker of its own before it, and is part of it now;
+    // whatever still names it goes through Core's `RetiredTracker`.
     case finance
     // And again. The raw value is also `RecipeAlerts.moduleID`, which a
     // tapped cooking timer opens by.
     case recipes
-    // Last again, for `points`' reason.
+    // Last again, for `finance`'s reason.
     case todo
     // Last again. Raw values are also what `MealPlanReminder`'s notification
     // opens by.
@@ -836,7 +970,6 @@ enum SelectedModule: String, Identifiable, Hashable, CaseIterable {
         case .tv: TVTrackerModule.accent
         case .parcels: ParcelTrackerModule.accent
         case .fuel: FuelTrackerModule.accent
-        case .points: PointsTrackerModule.accent
         case .finance: FinanceTrackerModule.accent
         case .recipes: RecipeTrackerModule.accent
         case .todo: TodoTrackerModule.accent
@@ -853,7 +986,6 @@ enum SelectedModule: String, Identifiable, Hashable, CaseIterable {
         case .tv: TVTrackerModule.symbolName
         case .parcels: ParcelTrackerModule.symbolName
         case .fuel: FuelTrackerModule.symbolName
-        case .points: PointsTrackerModule.symbolName
         case .finance: FinanceTrackerModule.symbolName
         case .recipes: RecipeTrackerModule.symbolName
         case .todo: TodoTrackerModule.symbolName
@@ -872,7 +1004,6 @@ enum SelectedModule: String, Identifiable, Hashable, CaseIterable {
         case .tv: TVTrackerModule.sections
         case .parcels: ParcelTrackerModule.sections
         case .fuel: FuelTrackerModule.sections
-        case .points: PointsTrackerModule.sections
         case .finance: FinanceTrackerModule.sections
         case .recipes: RecipeTrackerModule.sections
         case .todo: TodoTrackerModule.sections
@@ -881,6 +1012,43 @@ enum SelectedModule: String, Identifiable, Hashable, CaseIterable {
         }
     }
 
+}
+
+extension SelectedModule {
+    /// The same picture as `icon` as a line drawing. On the phone every
+    /// tracker's is the one colour, and filled ones read as eleven blots.
+    var lineIcon: String {
+        switch self {
+        case .trips: "suitcase.rolling"
+        case .explore: "map"
+        case .gym: "dumbbell"
+        case .tv: "tv"
+        case .parcels: "shippingbox"
+        case .fuel: "fuelpump"
+        case .finance: "chart.line.uptrend.xyaxis"
+        case .recipes: "frying.pan"
+        case .todo: "checklist"
+        case .meals: "fork.knife"
+        case .fantasy: "football"
+        }
+    }
+
+    /// What home's + calls a new one.
+    var addTitle: String {
+        switch self {
+        case .trips: "Trip"
+        case .explore: "Guide"
+        case .gym: "Workout"
+        case .tv: "Show"
+        case .parcels: "Order"
+        case .fuel: "Fill-up"
+        case .finance: "Spending"
+        case .recipes: "Recipe"
+        case .todo: "To-do"
+        case .meals: "Dinner"
+        case .fantasy: "Fantasy season"
+        }
+    }
 }
 
 #if os(macOS)
@@ -892,45 +1060,6 @@ extension FocusedValues {
     @Entry var trackerSelection: Binding<SelectedModule?>?
 }
 #endif
-
-private struct ModuleRow: View {
-    let accent: ModuleAccent
-    let icon: String
-    let detail: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 14) {
-                Image(systemName: icon)
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 36, height: 36)
-                    .background(accent.color, in: RoundedRectangle(cornerRadius: 9))
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(accent.name)
-                        .font(.body)
-                        .fontWeight(.semibold)
-                        .foregroundStyle(.primary)
-                    Text(detail)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-
-                Spacer(minLength: 8)
-
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.tertiary)
-            }
-            .padding(.vertical, 6)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-    }
-}
 
 #if os(macOS)
 /// What a Mac sidebar row stands for.

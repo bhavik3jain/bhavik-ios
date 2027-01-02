@@ -23,7 +23,7 @@ struct TVSettingsView: View {
     }
 
     var body: some View {
-        Form {
+        ModuleForm {
             Section("Watching") {
                 LabeledContent("Episodes watched", value: "\(watchedEpisodes)")
                 LabeledContent("Shows completed", value: "\(shows.count { $0.status == .completed })")
@@ -76,10 +76,10 @@ struct TVSettingsView: View {
                     }
                 case .valid:
                     Label("Key works", systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
+                        .foregroundStyle(.moduleGood)
                 case .invalid(let message):
                     Label(message, systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(.moduleWarning)
                 }
             } header: {
                 Text("Metadata")
@@ -103,6 +103,7 @@ struct TVSettingsView: View {
                     .foregroundStyle(.secondary)
             }
         }
+        .phonePage()
         .navigationTitle("TV Settings")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showingImport) {

@@ -9,6 +9,7 @@ struct TripMapView: View {
     let trip: SharedTrip
     let present: (TripSheet) -> Void
 
+    @Environment(\.moduleLayout) private var layout
     @State private var filter: MapDayFilter
     @State private var selection: NSManagedObjectID?
     @State private var position: MapCameraPosition = .automatic
@@ -35,7 +36,13 @@ struct TripMapView: View {
     }
 
     var body: some View {
-        if trip.places.isEmpty {
+        if trip.places.isEmpty, layout == .tabs {
+            CardPage {
+                EmptyStateCard("Nothing on the map yet", message: "Places you add to the plan by searching for them get a pin here.", button: "Add a place") {
+                    present(.newItem(day: TripDates.initialDay(for: trip)))
+                }
+            }
+        } else if trip.places.isEmpty {
             ContentUnavailableView {
                 Label("Nothing on the map yet", systemImage: "map")
             } description: {
@@ -52,7 +59,7 @@ struct TripMapView: View {
                         // An idea is a lightbulb in orange, so under All days a
                         // maybe never reads as one more stop on the plan.
                         Marker(item.title, systemImage: item.isUnassigned ? "lightbulb.fill" : item.kind.symbolName, coordinate: CLLocationCoordinate2D(latitude: latitude, longitude: longitude))
-                            .tint(item.isUnassigned ? Color.orange : (item.isDone ? Color.gray : TripTrackerModule.accent.color))
+                            .tint(item.isUnassigned ? Color.orange : (item.isDone ? Color.gray : (layout == .tabs ? Look.blue : TripTrackerModule.accent.color)))
                             .tag(item.objectID)
                     }
                 }
@@ -98,6 +105,13 @@ struct TripMapView: View {
         .scrollIndicators(.hidden)
     }
 
+    private func chipFill(isSelected: Bool) -> AnyShapeStyle {
+        switch layout {
+        case .tabs: isSelected ? AnyShapeStyle(Look.chosen) : AnyShapeStyle(Look.card)
+        case .sidebar: isSelected ? AnyShapeStyle(TripTrackerModule.accent.color) : AnyShapeStyle(.regularMaterial)
+        }
+    }
+
     private func chip(_ title: String, value: MapDayFilter) -> some View {
         let isSelected = filter == value
         return Button {
@@ -107,12 +121,10 @@ struct TripMapView: View {
                 .font(.subheadline)
                 .fontWeight(.semibold)
                 .foregroundStyle(isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
-                .padding(.horizontal, 12)
+                .padding(.horizontal, layout == .tabs ? 16 : 12)
                 .padding(.vertical, 6)
-                .background(
-                    isSelected ? AnyShapeStyle(TripTrackerModule.accent.color) : AnyShapeStyle(.regularMaterial),
-                    in: Capsule()
-                )
+                .frame(minHeight: layout == .tabs ? 44 : nil)
+                .background(chipFill(isSelected: isSelected), in: Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -126,6 +138,7 @@ struct PlaceCard: View {
     let details: () -> Void
 
     @Environment(\.openURL) private var openURL
+    @Environment(\.moduleLayout) private var layout
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -141,7 +154,7 @@ struct PlaceCard: View {
                 }
                 Spacer()
                 Image(systemName: item.kind.symbolName)
-                    .foregroundStyle(TripTrackerModule.accent.color)
+                    .foregroundStyle(layout == .tabs ? AnyShapeStyle(Look.ink) : AnyShapeStyle(.moduleAccent))
             }
             HStack(spacing: 8) {
                 Button {
@@ -150,11 +163,11 @@ struct PlaceCard: View {
                     Label("Directions", systemImage: "arrow.triangle.turn.up.right.diamond.fill")
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(TripTrackerModule.accent.color)
+                .moduleProminentAction()
+                .moduleTint()
 
                 Button("Details", action: details)
-                    .buttonStyle(.bordered)
+                    .moduleSecondaryAction()
 
                 Button {
                     withAnimation { item.toggleDone() }
@@ -165,12 +178,14 @@ struct PlaceCard: View {
                 } label: {
                     Image(systemName: item.isDone ? "checkmark.circle.fill" : "checkmark.circle")
                 }
-                .buttonStyle(.bordered)
+                .moduleSecondaryAction()
                 .accessibilityLabel(item.isDone ? "Mark not visited" : "Mark visited")
             }
         }
-        .padding(16)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
+        .controlSize(layout == .tabs ? .large : .regular)
+        .buttonBorderShape(layout == .tabs ? .capsule : .automatic)
+        .padding(layout == .tabs ? 18 : 16)
+        .modifier(PlaceCardBackground())
     }
 
     private var when: String {
@@ -190,5 +205,16 @@ struct PlaceCard: View {
     private func openInMaps() {
         // Only pinned items reach this card, so the URL fallback never runs.
         TripDirections.open(item, walking: false, openURL: openURL)
+    }
+}
+
+private struct PlaceCardBackground: ViewModifier {
+    @Environment(\.moduleLayout) private var layout
+
+    func body(content: Content) -> some View {
+        switch layout {
+        case .tabs: content.lookCard()
+        case .sidebar: content.background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
+        }
     }
 }

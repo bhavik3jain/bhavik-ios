@@ -312,7 +312,7 @@ final class Saves {
     for _ in 1...2 { MealDebugSeed.run(context: desk.context, container: desk.container, asOf: noon("2026-12-22"), calendar: calendar()) }
     let shelf = try shelf(desk)
     #expect(shelf.roster.people.map(\.name) == ["Mia", "Leo", "Nora", "Sam"])
-    #expect(shelf.ideas.count == 25)
+    #expect(shelf.ideas.count == 27)
     let today = day("2026-12-22")
     #expect(MealHistory.weeks(shelf.meals, roster: shelf.roster, today: today).count == 4)
     let board = MealBoard(shelf.meals, week: MealWeek(containing: today), roster: shelf.roster, today: today)
@@ -320,6 +320,10 @@ final class Saves {
     #expect(board.days[3].lunch.lines.map(\.sentence) == ["Mia & Leo: Not at home", "Everyone else: Sandwiches"])
     #expect(board.days[6].slots.allSatisfy { $0.isEmpty })
     #expect(!desk.context.hasChanges)
+    let tasks = MealPrepReminders.tasks(in: desk.context, container: desk.container, covers: [], asOf: noon("2026-12-22"), calendar: calendar())
+    #expect(MealPrepPlanner.soon(tasks, asOf: noon("2026-12-22")).map(\.step.title) == ["Soak the beans"])
+    #expect(board.days[2].extras.map(\.title) == ["Afternoon Snack"])
+    #expect(board.days[2].slots.map(\.title) == ["Breakfast", "Lunch", "Afternoon Snack", "Dinner"])
 }
 #endif
 
@@ -349,6 +353,14 @@ private func described(_ object: NSManagedObject, _ kind: SharedChangeKind, _ pr
     #expect(described(entry, .updated, ["notes"]) == "edited the notes for Monday dinner")
     #expect(described(entry, .updated, ["eatersEncoded"]) == "changed who's having what for Monday dinner")
     #expect(described(entry, .deleted) == "cleared Monday dinner")
+    #expect(described(entry, .updated, ["prepEncoded"]) == "changed the prep for Monday dinner")
+    #expect(described(entry, .updated, ["timeMinute"]) == "changed the time of Monday dinner")
+    #expect(described(entry, .updated, ["slotRaw", "timeMinute"]) == "moved \"Pasta\" to Monday dinner")
+    entry.slot = .breakfast
+    #expect(described(entry, .inserted) == "planned \"Pasta\" for Monday breakfast")
+    (entry.slot, entry.slotName) = (.extra, "Snack")
+    #expect(described(entry, .inserted) == "planned \"Pasta\" for Monday Snack")
+    (entry.slot, entry.slotName) = (.dinner, "")
     entry.eaters = [MealEater(key: mia.personKey, name: "Mia")]
     #expect(described(entry, .inserted) == "planned \"Pasta\" for Monday dinner (Mia)")
     entry.state = .notNeeded
@@ -378,6 +390,7 @@ private func described(_ object: NSManagedObject, _ kind: SharedChangeKind, _ pr
     for object in [idea, person, entry] as [NSManagedObject] { #expect(described(object, .updated, ["sortOrder"]) == nil) }
     // Core Data marks the planner changed for everything added to it.
     #expect(described(planner, .updated, ["entries", "ideas"]) == nil)
+    #expect(described(planner, .updated, ["dinnerMinute"]) == "changed the meal times")
     #expect(described(planner, .updated, ["name"]) == "updated Meals")
     #expect(described(planner, .inserted) == "shared Meals")
     let description = MealTrackerModule.describeSharedChange(idea, SharedObjectChange(kind: .inserted))

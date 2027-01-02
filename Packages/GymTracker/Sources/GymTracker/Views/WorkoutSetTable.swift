@@ -15,7 +15,7 @@ struct WorkoutSetTable: View {
     @State private var filledTicks = FilledTicks<PersistentIdentifier>()
 
     var body: some View {
-        List {
+        ModuleList {
             ForEach(session.exerciseGroups) { group in
                 ExerciseSection(group: group, session: session, filledTicks: $filledTicks)
             }
@@ -26,6 +26,7 @@ struct WorkoutSetTable: View {
                 Label("Add Exercise", systemImage: "plus")
             }
         }
+        .phonePage()
         // So the column headings can be shorter than a full row.
         .environment(\.defaultMinListRowHeight, 0)
         .sheet(isPresented: $showingExercisePicker) {
@@ -42,6 +43,7 @@ private struct ExerciseSection: View {
     @Binding var filledTicks: FilledTicks<PersistentIdentifier>
 
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.moduleLayout) private var layout
 
     var body: some View {
         Section {
@@ -60,10 +62,10 @@ private struct ExerciseSection: View {
                 Label("Add Set", systemImage: "plus")
                     .font(.subheadline)
             }
-            .foregroundStyle(GymTrackerModule.accent.color)
+            .foregroundStyle(.moduleAccent)
         } header: {
             Text(group.exercise.name)
-                .foregroundStyle(GymTrackerModule.accent.color)
+                .foregroundStyle(layout == .tabs ? AnyShapeStyle(Look.ink) : AnyShapeStyle(.moduleAccent))
                 .font(.headline)
         }
     }
@@ -402,9 +404,9 @@ private struct SetRow: View {
             toggleDone()
         } label: {
             Image(systemName: set.isCompleted ? "checkmark.circle.fill" : "circle")
-                .foregroundStyle(set.isCompleted ? GymTrackerModule.accent.color : .secondary)
+                .foregroundStyle(set.isCompleted ? AnyShapeStyle(.moduleAccent) : AnyShapeStyle(.secondary))
                 .font(.title3)
-                .frame(maxWidth: .infinity, minHeight: 36)
+                .frame(maxWidth: .infinity, minHeight: layout == .tabs ? 44 : 36)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

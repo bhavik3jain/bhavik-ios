@@ -63,7 +63,7 @@ struct MoneyNote: View {
             Image(systemName: "exclamationmark.circle").accessibilityHidden(true)
             Text(text)
         }
-        .foregroundStyle(.orange)
+        .foregroundStyle(.moduleWarning)
     }
 }
 
@@ -78,6 +78,7 @@ struct BuyInHeader: View {
             Spacer()
             if !ledger.members.isEmpty {
                 Text("\(ledger.paidCount) of \(ledger.members.count) paid")
+                    .headerDetail()
                     .monospacedDigit()
             }
         }
@@ -89,6 +90,7 @@ struct BuyInHeader: View {
 struct BuyInGrid: View {
     let parts: SeasonParts
     @ScaledMetric private var columnWidth = 130
+    @Environment(\.moduleLayout) private var layout
 
     var body: some View {
         let ledger = parts.ledger
@@ -117,7 +119,7 @@ struct BuyInGrid: View {
                 }
                 Text(owes(ledger))
                     .font(.footnote)
-                    .foregroundStyle(ledger.unpaid.isEmpty ? AnyShapeStyle(.secondary) : AnyShapeStyle(.orange))
+                    .foregroundStyle(ledger.unpaid.isEmpty ? AnyShapeStyle(.secondary) : AnyShapeStyle(.moduleWarning))
             }
         }
     }
@@ -129,7 +131,7 @@ struct BuyInGrid: View {
                 .lineLimit(1)
             Spacer(minLength: 0)
         }
-        .frame(minHeight: 36)
+        .frame(minHeight: layout.tapHeight(mac: 36))
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(member.name)
@@ -147,10 +149,17 @@ struct BuyInGrid: View {
 struct Tick: View {
     let isOn: Bool
 
+    @Environment(\.moduleLayout) private var layout
+    @ScaledMetric(relativeTo: .body) private var size: CGFloat = 22
+
     var body: some View {
-        Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
-            .font(.title3)
-            .foregroundStyle(isOn ? AnyShapeStyle(FantasyTrackerModule.accent.color) : AnyShapeStyle(.tertiary))
+        if layout == .sidebar {
+            Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
+                .font(.title3)
+                .foregroundStyle(isOn ? AnyShapeStyle(.moduleAccent) : AnyShapeStyle(.tertiary))
+        } else {
+            LookCheckMark(isDone: isOn).frame(width: size, height: size)
+        }
     }
 }
 
@@ -164,6 +173,7 @@ struct WinnersHeader: View {
             Text(title)
             Spacer()
             Text("Paid out")
+                .headerDetail()
                 .accessibilityHidden(true)
         }
     }
@@ -175,6 +185,7 @@ struct SlotRow: View {
     let slot: FantasySlot
     let parts: SeasonParts
     @ScaledMetric private var numberWidth = 26
+    @Environment(\.moduleLayout) private var layout
 
     var body: some View {
         let awards = parts.ledger.awards(for: slot)
@@ -187,7 +198,7 @@ struct SlotRow: View {
                     .accessibilityHidden(true)
             } else {
                 Image(systemName: slot == .champion ? "trophy.fill" : "medal")
-                    .foregroundStyle(FantasyTrackerModule.accent.color)
+                    .foregroundStyle(.moduleMark)
                     .frame(width: numberWidth, alignment: .leading)
                     .accessibilityHidden(true)
             }
@@ -213,8 +224,8 @@ struct SlotRow: View {
         if parts.isEditable {
             Button { parts.act(.pick(slot)) } label: {
                 Text(title)
-                    .foregroundStyle(isNext ? AnyShapeStyle(FantasyTrackerModule.accent.color) : AnyShapeStyle(.tertiary))
-                    .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+                    .foregroundStyle(isNext ? AnyShapeStyle(.moduleAccent) : AnyShapeStyle(.tertiary))
+                    .frame(maxWidth: .infinity, minHeight: layout.tapHeight(mac: 32), alignment: .leading)
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
@@ -222,7 +233,7 @@ struct SlotRow: View {
         } else {
             Text("Not decided")
                 .foregroundStyle(.secondary)
-                .frame(minHeight: 32)
+                .frame(minHeight: layout.tapHeight(mac: 32))
                 .accessibilityLabel("\(slot.title), not decided")
         }
     }
@@ -246,7 +257,7 @@ struct SlotRow: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .frame(minHeight: 32)
+        .frame(minHeight: layout.tapHeight(mac: 32))
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(slot.title), \(award.name)")
@@ -272,7 +283,7 @@ struct SlotRow: View {
             if parts.isEditable {
                 Button { parts.act(.togglePaidOut(award)) } label: {
                     Tick(isOn: award.isPaid)
-                        .frame(minWidth: 40, minHeight: 32, alignment: .trailing)
+                        .frame(minWidth: 40, minHeight: layout.tapHeight(mac: 32), alignment: .trailing)
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
@@ -291,6 +302,7 @@ struct SlotRow: View {
 struct OwedRow: View {
     let owed: SeasonLedger.Owed
     let parts: SeasonParts
+    @Environment(\.moduleLayout) private var layout
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
@@ -329,9 +341,9 @@ struct OwedRow: View {
     @ViewBuilder
     private var markPaid: some View {
         if parts.isEditable {
-            Button("Mark All Paid") { parts.act(.markAllPaid(owed)) }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+            Button(layout == .sidebar ? "Mark All Paid" : "Mark Paid") { parts.act(.markAllPaid(owed)) }
+                .moduleSecondaryAction()
+                .controlSize(layout == .sidebar ? .small : .regular)
                 .accessibilityLabel("Mark all paid to \(owed.name)")
         }
     }

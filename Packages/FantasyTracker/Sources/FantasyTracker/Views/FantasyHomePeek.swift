@@ -31,7 +31,7 @@ struct FantasyHomePeek: View {
                     }
                     if glance.leaders.isEmpty { PeekEmpty("No winners yet.") }
                     if !season.owed.isEmpty {
-                        PeekRow("To pay out", detail: season.owed.map(\.name).formatted(.list(type: .and)), value: owed(season), tint: .orange)
+                        PeekRow("To pay out", detail: season.owed.map(\.name).formatted(.list(type: .and)), value: owed(season))
                     }
                 }
             } else {

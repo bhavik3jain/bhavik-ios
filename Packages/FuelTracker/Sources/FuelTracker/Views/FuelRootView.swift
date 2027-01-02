@@ -22,7 +22,7 @@ struct FuelRootView: View {
     /// back to the hub.
     @AppStorage(FuelTrackerModule.selectedVehicleDefaultsKey) private var selectedVehicleName = ""
     /// The Mac sidebar's own selection when it picks the section; nil on the
-    /// phone, where the tab bar's selection below does.
+    /// phone, where the section pill's selection below does.
     var section: Binding<String>?
     @State private var ownSection = FuelTrackerModule.sections[0].id
     private var selection: Binding<String> { section ?? $ownSection }
@@ -53,7 +53,8 @@ struct FuelRootView: View {
                     vehicle: selectedVehicle,
                     summary: selectedSummary,
                     summaries: summaries,
-                    perform: handle
+                    perform: handle,
+                    openGarage: { selection.wrappedValue = "garage" }
                 )
             case "garage":
                 GarageView()
@@ -63,11 +64,12 @@ struct FuelRootView: View {
                     summary: selectedSummary,
                     summaries: summaries,
                     showingAddEntry: $showingAddEntry,
-                    perform: handle
+                    perform: handle,
+                    openGarage: { selection.wrappedValue = "garage" }
                 )
             }
         }
-        .tint(FuelTrackerModule.accent.color)
+        .moduleTint()
         .task {
             // The importer de-duplicates against this device's store only, so
             // it waits until that store has caught up with iCloud — otherwise

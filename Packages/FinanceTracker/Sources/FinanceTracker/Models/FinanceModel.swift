@@ -2,7 +2,7 @@ import CoreData
 import Foundation
 
 /// Builds the Core Data model behind Finance, by hand rather than a
-/// `.xcdatamodeld`, the same as `PointsModel` and for the same reasons.
+/// `.xcdatamodeld`, the same as `FuelModel` and for the same reasons.
 ///
 /// Core Data rather than SwiftData because the module is shareable with a
 /// partner via `CKShare`, which SwiftData has no support for at all. The
@@ -20,6 +20,10 @@ import Foundation
 /// | `SharedFinanceMetalItem`  | `SharedFinanceMetalItem`    |
 /// | `SharedFinanceTransaction`| `SharedFinanceTransaction`  |
 /// | `SharedFinanceBudget`     | `SharedFinanceBudget`       |
+/// | `SharedFinancePointsAccount` | `SharedFinancePointsAccount` |
+/// | `SharedFinancePointsBalance` | `SharedFinancePointsBalance` |
+/// | `SharedFinanceCardPerk`   | `SharedFinanceCardPerk`     |
+/// | `SharedFinancePerkUse`    | `SharedFinancePerkUse`      |
 ///
 /// Entity names are CloudKit record types (`CD_` + name) and must never be
 /// renamed once in Production — that orphans every record already there.
@@ -39,6 +43,10 @@ public enum FinanceModel {
         static let metalItem = "SharedFinanceMetalItem"
         static let transaction = "SharedFinanceTransaction"
         static let budget = "SharedFinanceBudget"
+        static let pointsAccount = "SharedFinancePointsAccount"
+        static let pointsBalance = "SharedFinancePointsBalance"
+        static let cardPerk = "SharedFinanceCardPerk"
+        static let perkUse = "SharedFinancePerkUse"
     }
 
     @MainActor
@@ -53,6 +61,11 @@ public enum FinanceModel {
         let metal = entity(EntityName.metalItem, SharedFinanceMetalItem.self)
         let transaction = entity(EntityName.transaction, SharedFinanceTransaction.self)
         let budget = entity(EntityName.budget, SharedFinanceBudget.self)
+        let pointsAccount = entity(EntityName.pointsAccount, SharedFinancePointsAccount.self)
+        let pointsBalance = entity(EntityName.pointsBalance, SharedFinancePointsBalance.self)
+
+        let perk = entity(EntityName.cardPerk, SharedFinanceCardPerk.self)
+        let perkUse = entity(EntityName.perkUse, SharedFinancePerkUse.self)
 
         household.properties = [
             string("name", default: ""),
@@ -72,6 +85,9 @@ public enum FinanceModel {
             string("categoryRaw", default: AccountCategory.cash.rawValue),
             double("limit", default: 0),
             double("annualFee", default: 0),
+            // Cards only. 0 is never asked about; "MM-DD", empty for not set.
+            integer("usesPerYear", default: CardUseGoal.standard),
+            string("renewsOn", default: ""),
             integer("sortOrder", default: 0),
             boolean("isArchived", default: false),
             date("createdAt", optional: false, default: .now),
@@ -115,6 +131,38 @@ public enum FinanceModel {
             string("category", default: ""),
             double("limit", default: 0),
         ]
+        pointsAccount.properties = [
+            string("name", default: ""),
+            string("program", default: ""),
+            string("kindRaw", default: FinancePointsKind.creditCard.rawValue),
+            string("memberNumber", default: ""),
+            string("status", default: ""),
+            date("expiresAt"),
+            string("notes", default: ""),
+            boolean("isArchived", default: false),
+            integer("sortOrder", default: 0),
+            date("createdAt", optional: false, default: .now),
+        ]
+        pointsBalance.properties = [
+            integer("amount", default: 0),
+            boolean("edited", default: false),
+        ]
+
+        perk.properties = [
+            string("name", default: ""),
+            double("value", default: 0),
+            string("frequencyRaw", default: PerkFrequency.monthly.rawValue),
+            string("resetRaw", default: PerkReset.calendar.rawValue),
+            string("endsOn", default: ""),
+            string("notes", default: ""),
+            integer("sortOrder", default: 0),
+            date("createdAt", optional: false, default: .now),
+        ]
+        perkUse.properties = [
+            string("usedOn", default: ""),
+            double("amount", default: 0),
+            date("createdAt", optional: false, default: .now),
+        ]
 
         // Both sides of every pair carry `inverseRelationship` — Core Data
         // throws "no inverse relationship" at container load otherwise.
@@ -132,17 +180,29 @@ public enum FinanceModel {
         let (cardTransactions, transactionCard) = toManyPair("transactions", inverse: "card", from: account, to: transaction, rule: .cascadeDeleteRule)
         let (monthBalances, balanceMonth) = toManyPair("balances", inverse: "month", from: month, to: balance, rule: .cascadeDeleteRule)
         let (monthBudgets, budgetMonth) = toManyPair("budgets", inverse: "month", from: month, to: budget, rule: .cascadeDeleteRule)
+        let (pointsAccounts, pointsHousehold) = toManyPair("pointsAccounts", inverse: "household", from: household, to: pointsAccount, rule: .cascadeDeleteRule)
+        let (ownerPoints, pointsOwner) = toManyPair("pointsAccounts", inverse: "owner", from: owner, to: pointsAccount, rule: .nullifyDeleteRule)
+        let (pointsBalances, pointsBalanceAccount) = toManyPair("balances", inverse: "account", from: pointsAccount, to: pointsBalance, rule: .cascadeDeleteRule)
+        let (monthPoints, pointsBalanceMonth) = toManyPair("pointsBalances", inverse: "month", from: month, to: pointsBalance, rule: .cascadeDeleteRule)
 
-        household.properties += [owners, accounts, months, metalItems, transactions]
-        owner.properties += [ownerHousehold, ownerAccounts, ownerMetals]
-        account.properties += [accountHousehold, accountOwner, accountBalances, cardTransactions]
-        month.properties += [monthHousehold, monthBalances, monthBudgets]
+        let (cardPerks, perkCard) = toManyPair("perks", inverse: "card", from: account, to: perk, rule: .cascadeDeleteRule)
+        let (perkUses, usePerk) = toManyPair("uses", inverse: "perk", from: perk, to: perkUse, rule: .cascadeDeleteRule)
+
+        household.properties += [owners, accounts, months, metalItems, transactions, pointsAccounts]
+        owner.properties += [ownerHousehold, ownerAccounts, ownerMetals, ownerPoints]
+        account.properties += [accountHousehold, accountOwner, accountBalances, cardTransactions, cardPerks]
+        month.properties += [monthHousehold, monthBalances, monthBudgets, monthPoints]
         balance.properties += [balanceAccount, balanceMonth]
         metal.properties += [metalHousehold, metalOwner]
         transaction.properties += [transactionHousehold, transactionCard]
         budget.properties += [budgetMonth]
+        pointsAccount.properties += [pointsHousehold, pointsOwner, pointsBalances]
+        pointsBalance.properties += [pointsBalanceAccount, pointsBalanceMonth]
 
-        model.entities = [household, owner, account, month, balance, metal, transaction, budget]
+        perk.properties += [perkCard, perkUses]
+        perkUse.properties += [usePerk]
+
+        model.entities = [household, owner, account, month, balance, metal, transaction, budget, pointsAccount, pointsBalance, perk, perkUse]
         return model
     }
 

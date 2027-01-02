@@ -32,7 +32,7 @@ struct LibraryImportView: View {
 
     var body: some View {
         SheetStack {
-            Form {
+            ModuleForm {
                 switch phase {
                 case .idle:
                     instructions
@@ -43,11 +43,12 @@ struct LibraryImportView: View {
                 case .failed(let message):
                     Section {
                         Label(message, systemImage: "exclamationmark.triangle")
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(.moduleWarning)
                         Button("Try Again") { phase = .idle }
                     }
                 }
             }
+            .phonePage()
             .navigationTitle("Import Library")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -96,7 +97,7 @@ struct LibraryImportView: View {
         } footer: {
             if apiKey.isEmpty {
                 Text("Add a TMDB API key above first. The export only stores ids, so every show and film has to be looked up to get its episodes and artwork.")
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(.moduleWarning)
             } else {
                 Text("Every title is looked up on TMDB, so a full library takes a few minutes. Anything already in your library is left alone.")
             }
@@ -108,7 +109,7 @@ struct LibraryImportView: View {
         Section {
             VStack(alignment: .leading, spacing: 10) {
                 ProgressView(value: Double(done), total: Double(max(total, 1)))
-                    .tint(TVTrackerModule.accent.color)
+                    .moduleTint()
                 Text(title)
                     .font(.subheadline)
                     .lineLimit(1)

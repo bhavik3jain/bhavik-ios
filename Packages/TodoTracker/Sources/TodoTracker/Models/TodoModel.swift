@@ -2,7 +2,7 @@ import CoreData
 import Foundation
 
 /// Builds the Core Data model behind To-Do, by hand rather than a
-/// `.xcdatamodeld`, the same as `PointsModel` and for the same reasons.
+/// `.xcdatamodeld`, the same as `FuelModel` and for the same reasons.
 ///
 /// Core Data rather than SwiftData because a list is shareable with a partner
 /// via `CKShare`, which SwiftData has no support for at all. The CKShare root

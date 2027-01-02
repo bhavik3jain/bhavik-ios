@@ -41,7 +41,7 @@ struct CategoryBudgetEditorView: View {
 
     var body: some View {
         SheetStack {
-            Form {
+            ModuleForm {
                 if isNew {
                     Section {
                         TextField("Name", text: $name)

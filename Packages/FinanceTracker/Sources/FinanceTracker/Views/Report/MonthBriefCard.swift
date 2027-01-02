@@ -17,6 +17,8 @@ struct MonthBriefCard: View {
     let readReview: () -> Void
     let openReport: () -> Void
 
+    @Environment(\.moduleLayout) private var layout
+
     var body: some View {
         switch availability.reviewCardStyle {
         case .hidden:
@@ -31,25 +33,27 @@ struct MonthBriefCard: View {
     private func content(isAssistant: Bool) -> some View {
         let name = model.scope.shortTitle
         return VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 6) {
+            AcrossRow(spacing: 6) {
                 if isAssistant {
                     Image(systemName: "sparkles")
                         .foregroundStyle(ReviewStyle.intelligence)
                 }
-                Text(isAssistant ? "\(name) in brief" : "\(name) check")
-                    .font(.headline)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(isAssistant ? "\(name) in brief" : "\(name) check")
+                        .font(.headline)
+                    // Across from it on a phone the name broke in two.
+                    if isAssistant, layout == .tabs { source }
+                }
                 Spacer()
                 if isAssistant {
-                    Text("Apple Intelligence")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    if layout == .sidebar { source }
                     // A menu, not a third button beside Read Review and Open
                     // Report. Borderless, so in a list row it's its own tap
                     // target rather than the row's.
                     Menu {
                         WriteReviewAgainSection(model: model)
                     } label: {
-                        Image(systemName: "ellipsis.circle")
+                        Image(systemName: layout.moreSymbol)
                             .imageScale(.large)
                             .foregroundStyle(.secondary)
                             .contentShape(.rect)
@@ -58,6 +62,7 @@ struct MonthBriefCard: View {
                     .buttonStyle(.borderless)
                     .menuIndicator(.hidden)
                     .fixedSize()
+                    .tint(layout == .tabs ? Look.secondary : nil)
                     .accessibilityLabel("Review Options")
                 }
             }
@@ -73,7 +78,7 @@ struct MonthBriefCard: View {
 
             let counts = model.counts
             if counts.total > 0 {
-                HStack(spacing: 6) {
+                ChipFlow(spacing: 6) {
                     chip(counts.wentWell, "went well", color: ReviewStyle.color(for: .wentWell))
                     chip(counts.watch, "to watch", color: ReviewStyle.color(for: .watch))
                     chip(counts.tryNext, "to try", color: ReviewStyle.color(for: .tryNext))
@@ -82,30 +87,50 @@ struct MonthBriefCard: View {
 
             // Bordered styles, so in a list row each button is its own tap
             // target instead of the row firing both.
-            HStack(spacing: 10) {
-                Button(action: readReview) {
-                    Text("Read Review")
-                        .fontWeight(.semibold)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                Button(action: openReport) {
-                    // One line: at large sizes the label wrapped under its
-                    // icon and the button stood taller than Read Review.
-                    Label("Open Report", systemImage: "doc.text")
-                        .fontWeight(.semibold)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
+            // One above the other where "Open Report" would be cut short.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) { buttons }
+                VStack(spacing: 10) { buttons }
             }
             .controlSize(.large)
-            .tint(FinanceTrackerModule.accent.color)
+            .moduleTint()
         }
         .animation(.default, value: model.review.headline)
+    }
+
+    private var source: some View {
+        Text("Apple Intelligence")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+    }
+
+    @ViewBuilder
+    private var buttons: some View {
+        Button(action: readReview) {
+            Text("Read Review")
+                .fontWeight(.semibold)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity)
+        }
+        .moduleProminentAction()
+        .moduleTint()
+        Button(action: openReport) {
+            // One line: at large sizes the label wrapped under its
+            // icon and the button stood taller than Read Review.
+            // No icon on the phone, where the two side by side read
+            // "Open Rep…".
+            Group {
+                if layout == .sidebar {
+                    Label("Open Report", systemImage: "doc.text")
+                } else {
+                    Text("Open Report")
+                }
+            }
+                .fontWeight(.semibold)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity)
+        }
+        .moduleSecondaryAction()
     }
 
     /// The model's headline once it has one, the check's otherwise; nil —
@@ -118,7 +143,7 @@ struct MonthBriefCard: View {
     }
 
     @ViewBuilder
-    private func chip(_ count: Int, _ label: String, color: Color) -> some View {
+    private func chip(_ count: Int, _ label: String, color: LayoutColor) -> some View {
         if count > 0 {
             Text("\(count) \(label)")
                 .font(.footnote.weight(.semibold))

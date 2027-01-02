@@ -282,6 +282,29 @@ extension FinanceReportHTML.Page {
         return html + "</section>"
     }
 
+    // MARK: Points
+
+    /// One plain table: points have no price, so there's nothing to chart
+    /// beside the money.
+    var points: String {
+        let points = data.points
+        guard !points.rows.isEmpty else { return "" }
+        let table = makeTable(
+            ["Account", "Owner", "Type", ">Balance", ">Change", ">Expires"],
+            points.rows.map { row in
+                [
+                    escape(row.name) + (row.asOfText.map { " <span class=\"flat\">· as of \(escape($0))</span>" } ?? ""),
+                    escape(row.ownerName ?? "—"), escape(row.kindName), escape(row.balanceText),
+                    escape(row.changeText ?? "—"), escape(row.expiresText ?? "—"),
+                ]
+            }
+        )
+        return """
+        <section class="card" id="points"><h2>\(escape(title(of: "points", otherwise: "Points and miles"))) · \(escape(points.totalText))</h2>\
+        <p class="lede">Not money, so in none of the figures above.</p><div class="tbl">\(table)</div></section>
+        """
+    }
+
     /// The dumbbell: what each item with a recorded cost was paid, and what it's worth now.
     var paidVersusNow: String {
         let costed = data.metals.costedItems

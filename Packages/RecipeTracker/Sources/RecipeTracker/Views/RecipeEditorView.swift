@@ -72,6 +72,7 @@ struct RecipeEditorView: View {
                     if draft.subject != .anotherWay { nameField }
                     noteField
                     if draft.offeredWays != nil { twoWays }
+                    if draft.subject != .anotherWay { prep }
                     preview
                 }
                 .padding(.horizontal, 16)
@@ -188,6 +189,40 @@ struct RecipeEditorView: View {
         isAddingLink = false
     }
 
+    // MARK: - What to do ahead of it
+
+    private var prep: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            EditorHeader("Prep ahead")
+            VStack(alignment: .leading, spacing: 12) {
+                PrepStepList(steps: $draft.prep)
+                let suggested = draft.suggestedPrep(from: shown.nightBeforeWords)
+                if !suggested.isEmpty {
+                    Divider()
+                    Text("From your note")
+                        .font(.subheadline)
+                        .foregroundStyle(RecipeColors.secondary)
+                    ForEach(Array(suggested.enumerated()), id: \.offset) { _, step in
+                        HStack(spacing: 8) {
+                            PrepStepLabel(step: step)
+                            Spacer(minLength: 0)
+                            Button("Add") { withAnimation { draft.prep.append(step) } }
+                                .buttonStyle(RecipeQuietButtonStyle())
+                                .accessibilityLabel("Add \(step.title)")
+                        }
+                    }
+                }
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .recipeCard()
+            Text("Meals takes these when you plan it, and reminds you.")
+                .font(.footnote)
+                .foregroundStyle(RecipeColors.secondary)
+                .padding(.horizontal, 16)
+        }
+    }
+
     // MARK: - Two ways
 
     private var twoWays: some View {
@@ -302,12 +337,13 @@ struct RecipeEditorView: View {
 
 private struct EditorHeader: View {
     let title: String
+    @Environment(\.moduleLayout) private var layout
     init(_ title: String) { self.title = title }
 
     var body: some View {
         Text(title)
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(RecipeColors.secondary)
+            .font(layout == .tabs ? .headline : .subheadline.weight(.semibold))
+            .foregroundStyle(layout == .tabs ? AnyShapeStyle(Look.ink) : AnyShapeStyle(RecipeColors.secondary))
             .padding(.leading, 16)
             .accessibilityAddTraits(.isHeader)
     }
@@ -342,7 +378,7 @@ private struct StationCorrectionView: View {
 
     var body: some View {
         SheetStack {
-            Form {
+            ModuleForm {
                 Section("Icon") {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 10)], spacing: 10) {
                         ForEach(RecipePlace.allCases) { option in
@@ -378,7 +414,7 @@ private struct StationCorrectionView: View {
                 }
             }
         }
-        .tint(RecipeTrackerModule.accent.color)
+        .moduleTint()
         .presentationDetents([.medium, .large])
     }
 
@@ -396,7 +432,7 @@ private struct StationCorrectionView: View {
                 RecipeGlyphView(glyph, size: 28, weight: 1.8)
                 Text(title).font(.caption).lineLimit(1).minimumScaleFactor(0.7)
             }
-            .foregroundStyle(isOn ? AnyShapeStyle(.white) : AnyShapeStyle(RecipeColors.accentText))
+            .foregroundStyle(isOn ? AnyShapeStyle(RecipeColors.onAccent) : AnyShapeStyle(RecipeColors.accentText))
             .frame(maxWidth: .infinity, minHeight: 66)
             .background(isOn ? RecipeColors.accent : RecipeColors.tint, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .contentShape(Rectangle())

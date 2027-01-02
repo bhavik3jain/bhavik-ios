@@ -2,13 +2,13 @@ import CoreData
 import Foundation
 
 /// Builds the Core Data model behind TV's shared watch lists, by hand rather
-/// than a `.xcdatamodeld`, the same as `PointsModel` and for the same reasons.
+/// than a `.xcdatamodeld`, the same as `FuelModel` and for the same reasons.
 ///
 /// The rest of TV — shows, episodes, films — stays in SwiftData. A watch list
 /// is the one thing in it that two people keep together, and SwiftData has no
 /// `CKShare` support at all, so lists live in a store of their own
-/// (`TVListStore`, built in `BhavikApp.init()`) the way Points and Finance
-/// were born. The CKShare root is **one list**: sharing it hands its items
+/// (`TVListStore`, built in `BhavikApp.init()`) the way Finance
+/// was born. The CKShare root is **one list**: sharing it hands its items
 /// over and lets whoever it's shared with add to it. Lists aren't linked to
 /// the library — "Add to My Library" copies a title into this person's own
 /// SwiftData library, which never syncs to anyone else.

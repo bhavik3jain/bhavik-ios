@@ -71,7 +71,11 @@ public enum MealDebugSeed {
                 entry.sortOrder = Double(index + 1)
             }
         }
-        func week(_ start: MealWeek, _ days: [(lunch: [Sample], dinner: [Sample])]) {
+        /// A breakfast for each day, which not every day has.
+        func week(_ start: MealWeek, breakfasts: [String] = [], _ days: [(lunch: [Sample], dinner: [Sample])]) {
+            for (day, title) in zip(start.days, breakfasts) where !title.isEmpty {
+                add([Sample(title: title)], day: day, slot: .breakfast)
+            }
             for (day, meals) in zip(start.days, days) {
                 add(meals.lunch, day: day, slot: .lunch)
                 add(meals.dinner, day: day, slot: .dinner)
@@ -102,7 +106,7 @@ public enum MealDebugSeed {
             (all("Sandwiches"), all("Pizza")),
             (all("Omelettes"), out),
         ])
-        week(current.previous.previous, [
+        week(current.previous.previous, breakfasts: ["", "Porridge", "Yogurt + Berries", "Porridge", "Toast", "Porridge"], [
             (all("Waffles"), all("Roast Vegetables + Couscous")),
             (all("Grain Bowl"), all("Chilli + Rice")),
             (all("Chilli + Rice"), [Sample(title: "Miso Soup", eaters: ["Sam"]), Sample(title: "Ramen")]),
@@ -111,7 +115,7 @@ public enum MealDebugSeed {
             (all("Fried Rice"), all("Burgers")),
             (all("Pancakes"), all("Lentil Soup")),
         ])
-        week(current.previous, [
+        week(current.previous, breakfasts: ["", "Yogurt + Berries", "Porridge", "Toast", "Porridge", "Toast"], [
             (all("Omelettes"), all("Lasagne")),
             (all("Lasagne"), [Sample(title: "Baked Potato", eaters: ["Mia"]), Sample(title: "Fish Tacos")]),
             (all("Grain Bowl"), all("Pasta (Tomato) + Garlic Bread")),
@@ -120,7 +124,7 @@ public enum MealDebugSeed {
             (out, all("Pizza")),
             (all("Waffles"), out),
         ])
-        week(current, [
+        week(current, breakfasts: ["", "Porridge", "Toast", "Yogurt + Berries"], [
             (all("Pancakes"), all("Roast Vegetables + Couscous")),
             (all("Grain Bowl"), [Sample(title: "Burrito Bowl", eaters: ["Mia"]), Sample(title: "Chilli + Rice")]),
             (all("Chilli + Rice"), all("Pasta + Garlic Bread")),
@@ -130,12 +134,15 @@ public enum MealDebugSeed {
             ([], []),
         ])
 
+        addPrep(planner: planner, today: MealDay(now, in: calendar), asOf: now)
+
         for (index, sample) in ideas.enumerated() {
             let idea = SharedMealIdea(title: sample.title, planner: planner, asOf: now)
             idea.category = sample.category
             idea.group = sample.group
             idea.variants = sample.variants
             idea.link = sample.link
+            idea.prep = prep[sample.title] ?? []
             idea.sortOrder = Double(index + 1)
         }
         // Likewise never where it would sync.
@@ -143,6 +150,34 @@ public enum MealDebugSeed {
             addOwnPlan(in: context, container: container, asOf: now, calendar: calendar)
         }
         try? context.saveIfNeeded()
+    }
+
+    /// A snack today, and something to get ready for whatever's for dinner
+    /// tomorrow: due this evening, so the Week screen has a list to show.
+    @MainActor
+    private static func addPrep(planner: SharedMealPlanner, today: MealDay, asOf now: Date) {
+        let snack = SharedMealEntry(.extra(on: today), planner: planner, asOf: now)
+        snack.slotName = "Afternoon Snack"
+        snack.time = 15 * 60 + 30
+        snack.title = "Hummus + Carrots"
+        snack.sortOrder = 1
+        let tomorrow = (planner.entries ?? []).first {
+            $0.day == today.adding(days: 1) && $0.slot == .dinner && $0.state == .planned && $0.eaters.isEmpty
+        }
+        let dinner = tomorrow ?? SharedMealEntry(day: today.adding(days: 1), slot: .dinner, planner: planner, asOf: now)
+        if tomorrow == nil {
+            dinner.title = "Chilli + Rice"
+            dinner.sortOrder = 9
+        }
+        dinner.prep = [PrepStep(.soak, "the beans", PrepStep.nightBefore), PrepStep(.chop, "the vegetables", .before(minutes: 60))]
+    }
+
+    private static var prep: [String: [PrepStep]] {
+        [
+            "Chilli + Rice": [PrepStep(.soak, "the beans", PrepStep.nightBefore)],
+            "Fish Tacos": [PrepStep(.thaw, "the fish", .clock(daysBefore: 0, minute: 8 * 60)), PrepStep(.marinate, "", .before(minutes: 120))],
+            "Pizza": [PrepStep(.other, "Take the dough out", .before(minutes: 180))],
+        ]
     }
 
     private static func addOwnPlan(in context: NSManagedObjectContext, container: NSPersistentCloudKitContainer, asOf now: Date, calendar: Calendar) {
@@ -184,6 +219,8 @@ public enum MealDebugSeed {
         ("Pancakes", "Quick", "", [], ""),
         ("Waffles", "Quick", "", [], ""),
         ("Burgers", "Quick", "", [], ""),
+        ("Porridge", "Breakfast", "", ["Banana", "Apple"], ""),
+        ("Yogurt + Berries", "Breakfast", "", [], ""),
         ("Garlic Bread", "", "", [], ""),
     ]
 }

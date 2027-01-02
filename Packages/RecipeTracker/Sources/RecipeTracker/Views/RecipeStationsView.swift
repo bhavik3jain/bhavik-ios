@@ -139,7 +139,7 @@ private struct LanesDrawing: View {
                 Self.path(steps).stroke(RecipeColors.branch, style: style)
             }
             ForEach(Array(lines.main.enumerated()), id: \.offset) { _, steps in
-                Self.path(steps).stroke(RecipeColors.accent, style: style)
+                Self.path(steps).stroke(RecipeColors.station, style: style)
             }
         }
     }
@@ -156,7 +156,7 @@ private struct LanesDrawing: View {
     }
 }
 
-/// The pan in its red circle, or the bowl in its ring.
+/// The pan in its filled circle, or the bowl in its ring.
 struct StationIcon: View {
     let station: RecipeStationPlan.Station
     var size: CGFloat = 36
@@ -170,17 +170,17 @@ struct StationIcon: View {
             if isUndecided {
                 Circle().strokeBorder(RecipeColors.dashed, style: StrokeStyle(lineWidth: 2, dash: [4, 3]))
             } else if station.lane == .branch, station.group.goesInto != nil {
-                Circle().fill(layout == .sidebar ? RecipeColors.cardInWindow : RecipeColors.card)
+                Circle().fill(layout == .sidebar ? RecipeColors.cardInWindow : Look.card)
                 Circle().strokeBorder(RecipeColors.branch, lineWidth: 2.5)
-                glyph(22).foregroundStyle(RecipeColors.accentText)
+                glyph(22).foregroundStyle(RecipeColors.mark)
             } else if station.group.place == nil {
                 // Nothing says where, so it's a list and not a place: the pale
                 // circle, opaque, because a line can run behind it.
                 Circle().fill(RecipeColors.tint)
-                glyph(22).foregroundStyle(RecipeColors.accentText)
+                glyph(22).foregroundStyle(RecipeColors.mark)
             } else {
-                Circle().fill(RecipeColors.accent)
-                glyph(24).foregroundStyle(.white)
+                Circle().fill(RecipeColors.station)
+                glyph(24).foregroundStyle(RecipeColors.onStation)
             }
         }
         .frame(width: size, height: size)
@@ -295,7 +295,7 @@ struct StationLinesList: View {
                 if let subheading = block.subheading {
                     Text(verbatim: subheading.title)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(RecipeColors.accentText)
+                        .foregroundStyle(RecipeColors.mark)
                         .padding(.top, block.id == 0 ? 0 : 10)
                         .accessibilityAddTraits(.isHeader)
                 }

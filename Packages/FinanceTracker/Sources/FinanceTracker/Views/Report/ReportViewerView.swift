@@ -70,6 +70,7 @@ struct ReportViewerView: View {
 /// The page and its chrome. Its own view so the review streaming in redraws
 /// only this, never the report being rebuilt from the store above.
 private struct ReportViewerPage: View {
+    @Environment(\.moduleLayout) private var layout
     let session: ReportSession
     @Binding var scope: ReportScope
     let navigator: ReportScopeNavigator
@@ -100,7 +101,7 @@ private struct ReportViewerPage: View {
             .navigationTitle(scope.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                BarItem(.cancellationAction) {
                     Button {
                         dismiss()
                     } label: {
@@ -124,15 +125,15 @@ private struct ReportViewerPage: View {
                     }
                     .accessibilityElement(children: .combine)
                 }
-                ToolbarItemGroup(placement: .primaryAction) {
+                BarItem {
                     if let file = session.shareFile {
                         ShareLink(item: file, preview: SharePreview(documentName)) {
                             Image(systemName: "square.and.arrow.up")
                         }
                         .accessibilityLabel("Share Report")
                     }
-                    menu(html: html, options: options)
                 }
+                BarItem { menu(html: html, options: options) }
                 // `.status` is the bottom bar's middle on the phone — the
                 // floating stepper — and exists on both platforms, where
                 // `.bottomBar` would break the Mac build.
@@ -233,7 +234,7 @@ private struct ReportViewerPage: View {
                 WriteReviewAgainSection(model: session.model)
             }
         } label: {
-            Image(systemName: "ellipsis.circle")
+            Image(systemName: layout.moreSymbol)
         }
         .accessibilityLabel("More")
     }

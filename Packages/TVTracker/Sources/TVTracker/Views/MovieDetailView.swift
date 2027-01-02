@@ -7,13 +7,14 @@ import SwiftUI
 /// nothing more, so there was nowhere to read what one was.
 struct MovieDetailView: View {
     @Bindable var movie: Movie
+    @Environment(\.moduleLayout) private var layout
     @SyncedSecret(TVTrackerModule.apiKeyDefaultsKey) private var apiKey
     /// Tagline, genres and rating, read from TMDB each time like the poster,
     /// so none of it syncs; nil until it arrives, or with no key.
     @State private var details: TMDBMovieDetails?
 
     var body: some View {
-        List {
+        ModuleList {
             Section {
                 HStack(alignment: .top, spacing: 14) {
                     PosterView(path: movie.posterPath, width: 96)
@@ -39,7 +40,7 @@ struct MovieDetailView: View {
                         if let details, details.voteCount > 0, details.rating > 0 {
                             HStack(spacing: 4) {
                                 Image(systemName: "star.fill")
-                                    .foregroundStyle(.yellow)
+                                    .foregroundStyle(layout == .tabs ? AnyShapeStyle(Look.ink) : AnyShapeStyle(.yellow))
                                 Text(details.rating.formatted(.number.precision(.fractionLength(1))) + " / 10")
                             }
                             .font(.caption)
@@ -58,7 +59,7 @@ struct MovieDetailView: View {
                             systemImage: movie.isWatched ? "checkmark.circle.fill" : "circle"
                         )
                     }
-                    .tint(TVTrackerModule.accent.color)
+                    .moduleTint()
                     if let watchedAt = movie.watchedAt {
                         LabeledContent("Watched on", value: watchedAt.formatted(date: .abbreviated, time: .omitted))
                     }
@@ -88,6 +89,7 @@ struct MovieDetailView: View {
                 }
             }
         }
+        .phonePage()
         .navigationTitle(movie.title)
         .navigationBarTitleDisplayMode(.inline)
         .task(id: movie.tmdbID) { await loadDetails() }

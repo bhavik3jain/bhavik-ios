@@ -26,6 +26,7 @@ enum RecipeAlerts {
     /// One at a time: two overlapping runs could each clear the list before
     /// either had added to it, leaving a stopped timer's ring behind.
     static func reschedule() {
+        RecipeTrackerModule.publishPrepCoverage()
         let previous = running
         running = Task { @MainActor in
             await previous?.value

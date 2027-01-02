@@ -28,6 +28,14 @@ struct FinanceFetches: DynamicProperty {
     private var transactions: FetchedResults<SharedFinanceTransaction>
     @FetchRequest(sortDescriptors: [])
     private var budgets: FetchedResults<SharedFinanceBudget>
+    @FetchRequest(sortDescriptors: [NSSortDescriptor(keyPath: \SharedFinancePointsAccount.sortOrder, ascending: true)])
+    private var pointsAccounts: FetchedResults<SharedFinancePointsAccount>
+    @FetchRequest(sortDescriptors: [])
+    private var pointsBalances: FetchedResults<SharedFinancePointsBalance>
+    @FetchRequest(sortDescriptors: [])
+    private var perks: FetchedResults<SharedFinanceCardPerk>
+    @FetchRequest(sortDescriptors: [])
+    private var perkUses: FetchedResults<SharedFinancePerkUse>
 
     /// The shown household's slice of everything. See
     /// `FinanceHouseholdResolver.forDisplay` for which household that is.
@@ -46,9 +54,10 @@ struct FinanceFetches: DynamicProperty {
             canEdit: household.map { canEdit($0, in: container) } ?? canCreateHousehold,
             // Read so a balance or budget edit counts as a change to this
             // view; the figures themselves come through the months.
-            revision: balances.count &+ budgets.count,
+            revision: balances.count &+ budgets.count &+ pointsBalances.count &+ perks.count &+ perkUses.count,
             // Read here, in the body, so a fetch landing redraws the screen.
-            live: MetalPriceFeed.shared.live
+            live: MetalPriceFeed.shared.live,
+            pointsAccounts: pointsAccounts.filter { !$0.isGone && $0.household == household }.sorted(by: SharedFinancePointsAccount.displayOrder)
         )
     }
 }
@@ -69,6 +78,8 @@ struct FinanceSnapshot {
     let revision: Int
     /// `MetalPriceFeed`'s prices, which value the latest month while it's open.
     let live: MetalPrices?
+    /// Person by person, archived included. Never money.
+    var pointsAccounts: [SharedFinancePointsAccount] = []
 
     /// Nothing here yet, and nothing can be added until iCloud has had its
     /// chance to bring an existing household in.
@@ -109,6 +120,16 @@ struct FinanceSnapshot {
 
     func progress(of month: SharedFinanceMonth) -> MonthProgress {
         MonthRollover.progress(of: month, live: live)
+    }
+
+    /// The points accounts still open that `filter` counts.
+    func openPointsAccounts(filter: OwnerFilter) -> [SharedFinancePointsAccount] {
+        pointsAccounts.filter { !$0.isArchived && filter.includes($0.owner) }
+    }
+
+    /// `progress` and the month's points accounts beside it.
+    func checklist(of month: SharedFinanceMonth) -> MonthChecklist {
+        MonthRollover.checklist(of: month, live: live)
     }
 
     /// Every location already used, for the metal editor's chips.

@@ -59,6 +59,19 @@ struct RecipeDetailView: View {
                 if note.startsNightBefore {
                     NightBeforeCard(recipe: recipe) { isReminding = true }
                 }
+                let prep = recipe.prep
+                if !prep.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Prep ahead")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(RecipeColors.secondary)
+                            .accessibilityAddTraits(.isHeader)
+                        ForEach(prep) { PrepStepLabel(step: $0) }
+                    }
+                    .padding(16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .recipeCard()
+                }
                 recipeBody
                 if let cooked = recipe.lastCookedAt {
                     Text("Last cooked \(RecipeDay.inSentence(cooked))")
@@ -76,7 +89,7 @@ struct RecipeDetailView: View {
         .recipePage()
         .navigationTitle(layout == .sidebar ? "Recipes" : recipe.displayName)
         .toolbar { toolbar }
-        .webSheet($page, tint: RecipeTrackerModule.accent.color)
+        .webSheet($page, tint: layout.accent)
         .sheet(item: $editing) { editing in
             RecipeEditorView(recipe: recipe, way: editing.way, draft: editing.draft, start: editing.startsAt) { _ in
                 // A way just written is the one to look at: the last.
@@ -167,22 +180,22 @@ struct RecipeDetailView: View {
             ToolbarItem(placement: .principal) { wayPicker.fixedSize() }
         }
         if layout == .sidebar, let way, note.hasText {
-            ToolbarItem(placement: .primaryAction) {
+            BarItem {
                 ShareLink(item: recipe.shareText(way: way))
                     .help("Share as Text")
             }
         }
-        ToolbarItem(placement: .primaryAction) {
+        BarItem {
             Menu("More", systemImage: "ellipsis") { menu }
         }
         if note.hasText {
-            ToolbarItem(placement: .primaryAction) {
+            BarItem {
                 Button { cook() } label: {
                     Label("Cook", systemImage: RecipeTrackerModule.symbolName)
                         .labelStyle(.titleAndIcon)
                         .fontWeight(.semibold)
                 }
-                .primaryActionStyle(tint: RecipeTrackerModule.accent.color)
+                .modulePrimaryAction()
                 .keyboardShortcut("k")
                 .help("Cook (⌘K)")
             }
@@ -216,7 +229,7 @@ struct RecipeDetailView: View {
     // MARK: - Doing things
 
     private func edit(pasting text: String? = nil, startingAt start: RecipeEditorView.Start = .nowhere) {
-        var draft = RecipeDraft(.edit, name: recipe.name, note: way?.note ?? "", corrections: way?.corrections ?? RecipeCorrections())
+        var draft = RecipeDraft(.edit, name: recipe.name, note: way?.note ?? "", corrections: way?.corrections ?? RecipeCorrections(), prep: recipe.prep)
         if let text {
             draft.paste(text)
         } else if start == .end {
@@ -444,6 +457,6 @@ struct RecipePasteButton: View {
         }
         .labelStyle(.titleAndIcon)
         .buttonBorderShape(.capsule)
-        .tint(RecipeTrackerModule.accent.color)
+        .moduleTint()
     }
 }

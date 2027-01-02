@@ -63,7 +63,7 @@ struct BookingEditorView: View {
 
     var body: some View {
         SheetStack {
-            Form {
+            ModuleForm {
                 Section {
                     Picker("Kind", selection: $kind) {
                         ForEach(BookingKind.allCases, id: \.self) { kind in
@@ -130,6 +130,7 @@ struct BookingEditorView: View {
                     }
                 }
             }
+            .phonePage()
             .navigationTitle(booking == nil ? "Add Booking" : "Edit Booking")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

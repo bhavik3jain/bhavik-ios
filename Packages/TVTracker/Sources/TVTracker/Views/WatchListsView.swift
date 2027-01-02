@@ -16,6 +16,7 @@ struct WatchListsView: View {
     ))
     private var listResults: FetchedResults<SharedWatchList>
 
+    @Environment(\.moduleLayout) private var layout
     @State private var opened: SharedWatchList?
     @State private var addingList = false
     @State private var renaming: SharedWatchList?
@@ -30,18 +31,22 @@ struct WatchListsView: View {
     var body: some View {
         NavigationStack {
             Group {
-                if lists.isEmpty {
+                if lists.isEmpty, layout == .tabs {
+                    CardPage {
+                        EmptyStateCard("No lists yet", message: "Start a list of shows and films to watch with someone, then share it so they can add to it too.", button: "Start a list") { startAdding() }
+                    }
+                } else if lists.isEmpty {
                     ContentUnavailableView {
                         Label("No lists yet", systemImage: "list.bullet.rectangle.portrait")
                     } description: {
                         Text("Start a list of shows and films to watch with someone, then share it so they can add to it too.")
                     } actions: {
                         Button("New List") { startAdding() }
-                            .primaryActionStyle(tint: TVTrackerModule.accent.color)
+                            .modulePrimaryAction()
                     }
                     .scrollsForRefresh()
                 } else {
-                    List {
+                    ModuleList {
                         if !ownLists.isEmpty {
                             Section {
                                 ForEach(ownLists) { row(for: $0) }
@@ -60,14 +65,16 @@ struct WatchListsView: View {
                         }
                     }
                     .readableWidthInSidebar()
+                    .phonePage()
                 }
             }
             .refreshesFromCloud()
             .navigationTitle("Lists")
+            .moduleScreen()
             .navigationDestination(item: $opened) { WatchListDetailView(list: $0) }
             .debugOpensFirstItem { opened = lists.first }
             .toolbar {
-                ToolbarItem(placement: .primaryAction) {
+                BarItem {
                     Button {
                         startAdding()
                     } label: {
@@ -220,6 +227,7 @@ struct WatchListsView: View {
 private struct WatchListRow: View {
     @ObservedObject var list: SharedWatchList
     @Environment(\.tvListPersistentContainer) private var container
+    @Environment(\.moduleLayout) private var layout
 
     private var sharingLabel: String? {
         guard let container else { return nil }
@@ -227,6 +235,15 @@ private struct WatchListRow: View {
     }
 
     var body: some View {
+        if layout == .tabs {
+            RowText(list.displayName, detail: [list.countsLine, sharingLabel ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
+                .padding(.vertical, 4)
+        } else {
+            sidebarRow
+        }
+    }
+
+    private var sidebarRow: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(list.displayName)

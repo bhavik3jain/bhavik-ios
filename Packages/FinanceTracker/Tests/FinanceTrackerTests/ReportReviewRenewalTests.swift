@@ -69,7 +69,7 @@ private func basis(_ fingerprint: String, _ scope: ReportScope = september, owne
 
 @Test func anotherMonthOrPersonIsAnotherReview() {
     #expect(ReportReviewRenewal.decide(current: basis("a"), next: basis("a", august)) { _ in "a" } == .replace)
-    #expect(ReportReviewRenewal.decide(current: basis("a"), next: basis("a", owner: "Saloni")) { _ in "a" } == .replace)
+    #expect(ReportReviewRenewal.decide(current: basis("a"), next: basis("a", owner: "Sam")) { _ in "a" } == .replace)
 }
 
 @Test func newFiguresAtSavedPricesAreWrittenAgain() {
@@ -179,17 +179,17 @@ private func basis(_ fingerprint: String, _ scope: ReportScope = september, owne
     let cache = scratchCache()
     defer { try? FileManager.default.removeItem(at: cache.directory) }
     let everyone = writtenReview(september)
-    let saloni = writtenReview(september, owner: "Saloni")
+    let sams = writtenReview(september, owner: "Sam")
     let lastMonth = writtenReview(august)
     let year = writtenReview(.year(2026))
-    for (review, brief) in [everyone, saloni, lastMonth, year] {
+    for (review, brief) in [everyone, sams, lastMonth, year] {
         cache.save(review, for: brief)
         #expect(cache.entry(for: brief) != nil)
     }
 
     cache.removeAll(for: september)
     #expect(cache.entry(for: everyone.brief) == nil)
-    #expect(cache.entry(for: saloni.brief) == nil)
+    #expect(cache.entry(for: sams.brief) == nil)
     #expect(cache.entry(for: lastMonth.brief) != nil)
     #expect(cache.entry(for: year.brief) != nil, "2026's file starts like September's")
 
@@ -208,8 +208,8 @@ private func basis(_ fingerprint: String, _ scope: ReportScope = september, owne
     #expect(ReportReviewCache.scope(ofFileNamed: "2026-09-notahash.json") == nil)
     #expect(ReportReviewCache.scope(ofFileNamed: ".DS_Store") == nil)
     let cache = scratchCache()
-    #expect(cache.fileURL(scope: september, owner: "Saloni").lastPathComponent.hasPrefix("2026-09-"))
-    #expect(ReportReviewCache.scope(ofFileNamed: cache.fileURL(scope: september, owner: "Saloni").lastPathComponent) == september)
+    #expect(cache.fileURL(scope: september, owner: "Sam").lastPathComponent.hasPrefix("2026-09-"))
+    #expect(ReportReviewCache.scope(ofFileNamed: cache.fileURL(scope: september, owner: "Sam").lastPathComponent) == september)
     #expect(ReportReviewCache.scope(ofFileNamed: cache.fileURL(scope: .year(2026), owner: "Everyone").lastPathComponent) == .year(2026))
 }
 
@@ -268,7 +268,7 @@ private func basis(_ fingerprint: String, _ scope: ReportScope = september, owne
     #expect(cache.entry(for: brief, writer: "Stub")?.livePrices == noon)
     #expect(cache.latestEntry(scope: september, owner: "Everyone", writer: "Stub")?.fingerprint == brief.fingerprint)
     #expect(cache.latestEntry(scope: september, owner: "Everyone", writer: "Other") == nil, "Another writer's isn't this one's")
-    #expect(cache.latestEntry(scope: september, owner: "Saloni", writer: "Stub") == nil)
+    #expect(cache.latestEntry(scope: september, owner: "Sam", writer: "Stub") == nil)
 
     // A review kept before the prices were reads back as one at saved prices.
     let url = cache.fileURL(scope: september, owner: "Everyone")
@@ -557,12 +557,12 @@ private func monthEdits(_ period: YearMonth, in household: SharedFinanceHousehol
     let first = ReportReviewModel.shared(for: data, cache: cache)
     #expect(ReportReviewModel.shared(for: data, cache: cache) === first)
     #expect(ReportReviewModel.shared(for: data, cache: scratchCache()) !== first, "Another cache is another review")
-    let owner = try #require(household.sortedOwners.first { $0.name == "Saloni" })
-    let saloni = try #require(FinanceReportData.build(
+    let owner = try #require(household.sortedOwners.first { $0.name == "Sam" })
+    let sams = try #require(FinanceReportData.build(
         scope: september, household: household, filter: .owner(owner),
         live: nil, deviceName: "", asOf: ReportDataFixture.now
     ))
-    let theirs = ReportReviewModel.shared(for: saloni, cache: cache)
+    let theirs = ReportReviewModel.shared(for: sams, cache: cache)
     #expect(theirs !== first)
     #expect(Set(ReportReviewModel.live(for: september, cache: cache).map(ObjectIdentifier.init)) == [ObjectIdentifier(first), ObjectIdentifier(theirs)])
     #expect(ReportReviewModel.live(for: august, cache: cache).isEmpty)
@@ -587,14 +587,14 @@ private func monthEdits(_ period: YearMonth, in household: SharedFinanceHousehol
     let model = ReportReviewModel.shared(for: data, cache: cache)
     await model.start(advisor: StubFinanceAdvisor(), enabled: true)
     let firstWritten = try #require(model.writtenAt)
-    let saloni = writtenReview(september, owner: "Saloni")
+    let sams = writtenReview(september, owner: "Sam")
     let lastMonth = writtenReview(august)
-    cache.save(saloni.review, for: saloni.brief)
+    cache.save(sams.review, for: sams.brief)
     cache.save(lastMonth.review, for: lastMonth.brief)
 
     let rewrite = ReportReviewModel.writeReviewsAgain(of: september, advisor: StubFinanceAdvisor(), enabled: true, cache: cache)
     // Gone before anything opens, so the report opened next can't read it back.
-    #expect(cache.entry(for: saloni.brief) == nil)
+    #expect(cache.entry(for: sams.brief) == nil)
     #expect(cache.entry(for: model.brief, writer: StubFinanceAdvisor().cacheIdentity) == nil)
     #expect(cache.entry(for: lastMonth.brief) != nil)
     await rewrite.value

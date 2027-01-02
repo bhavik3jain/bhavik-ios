@@ -55,6 +55,7 @@ struct RecipesScreen: View {
                 }
             }
             .navigationTitle("Recipes")
+            .moduleScreen()
             .moduleSubtitle(recipes.isEmpty ? nil : counted(recipes.count, "recipe"))
             .navigationDestination(item: $opened) { recipe in
                 RecipeDetailView(recipe: recipe, cooking: $cooking, isOccupied: $isPageOccupied)
@@ -65,12 +66,11 @@ struct RecipesScreen: View {
             }
             .toolbar {
                 if layout == .tabs {
-                    ToolbarItem(placement: .primaryAction) {
-                        Button { isAdding = true } label: { Image(systemName: "plus") }
-                            .accessibilityLabel("New Recipe")
+                    BarItem {
+                        Button("New Recipe", systemImage: "plus") { isAdding = true }
                     }
                 }
-                ToolbarItem(placement: layout.secondaryToolbarPlacement) {
+                BarItem(layout.secondaryToolbarPlacement) {
                     ShareCookbookButton()
                 }
             }
@@ -104,7 +104,7 @@ struct RecipesScreen: View {
     // MARK: - The phone's list
 
     private func phoneList(_ shelf: RecipeShelf) -> some View {
-        List {
+        ModuleList {
             if !shelf.chips.isEmpty {
                 Section {
                     RecipeChips(shelf: shelf, filter: $filter)
@@ -166,13 +166,9 @@ struct RecipesScreen: View {
     }
 
     private var empty: some View {
-        ContentUnavailableView {
-            Label("No recipes", systemImage: "frying.pan")
-        } description: {
-            Text("Paste or type a recipe the way you keep it. It's shown by pan, pot and bowl, word for word.")
-        } actions: {
+        ModuleEmpty("No recipes", systemImage: "frying.pan", message: "Paste or type a recipe the way you keep it. It's shown by pan, pot and bowl, word for word.") {
             Button("New Recipe") { isAdding = true }
-                .primaryActionStyle(tint: RecipeTrackerModule.accent.color)
+                .modulePrimaryAction()
         }
         .scrollsForRefresh()
         .refreshesFromCloud()
@@ -303,13 +299,13 @@ struct RecipeChips: View {
                             }
                             Text(chip.filter.title).fontWeight(.semibold)
                             Text("\(chip.count)")
-                                .foregroundStyle(isOn ? AnyShapeStyle(.white) : AnyShapeStyle(RecipeColors.secondary))
+                                .foregroundStyle(isOn ? AnyShapeStyle(RecipeColors.onChosen) : AnyShapeStyle(RecipeColors.secondary))
                         }
                         .font(isCompact ? .callout : .subheadline)
-                        .foregroundStyle(isOn ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+                        .foregroundStyle(isOn ? AnyShapeStyle(RecipeColors.onChosen) : AnyShapeStyle(.primary))
                         .padding(.horizontal, isCompact ? 9 : 14)
                         .frame(minHeight: isCompact ? 28 : 44)
-                        .background(isOn ? RecipeColors.accent : layout == .sidebar ? RecipeColors.cardInWindow : RecipeColors.card, in: Capsule())
+                        .background(isOn ? AnyShapeStyle(RecipeColors.chosen) : AnyShapeStyle(layout == .sidebar ? RecipeColors.cardInWindow : Look.card), in: Capsule())
                         .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
@@ -415,7 +411,7 @@ private struct MacRecipeList<Menu: View>: View {
             .padding(.vertical, 3)
             .listRowBackground(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(entry.id == selected ? RecipeColors.accent : .clear)
+                    .fill(entry.id == selected ? AnyShapeStyle(RecipeColors.accent) : AnyShapeStyle(.clear))
                     .padding(.horizontal, 8)
             )
             .tag(entry.id)

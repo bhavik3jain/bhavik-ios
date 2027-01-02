@@ -110,6 +110,9 @@ struct MealHousehold {
     /// told from what's missing, and everything in both was there twice.
     var canBringIn: Bool { bringsInByMoving || !choice.isWaiting }
 
+    /// When the household eats.
+    var times: MealTimes { main?.times ?? MealTimes() }
+
     func isTheirs(_ planner: SharedMealPlanner) -> Bool { theirs.contains(planner.uri) }
 
     /// Whether what hangs off `planner` is on screen. A meal that arrived

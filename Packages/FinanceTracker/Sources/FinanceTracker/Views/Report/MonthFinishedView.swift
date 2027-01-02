@@ -42,7 +42,7 @@ struct MonthFinishedView: View {
             MonthFinishedContent(
                 month: month,
                 session: session,
-                progress: snapshot.progress(of: month),
+                checklist: snapshot.checklist(of: month),
                 deviceName: ReportNaming.deviceName(for: layout),
                 builtAt: builtAt,
                 showsReviewRow: writesReview,
@@ -88,7 +88,7 @@ struct MonthFinishedView: View {
 private struct MonthFinishedContent: View {
     @ObservedObject var month: SharedFinanceMonth
     let session: ReportSession
-    let progress: MonthProgress
+    let checklist: MonthChecklist
     let deviceName: String
     let builtAt: Date
     let showsReviewRow: Bool
@@ -97,14 +97,16 @@ private struct MonthFinishedContent: View {
 
     @Environment(\.financeReportPreferences) private var preferences
 
-    private var accent: Color { FinanceTrackerModule.accent.color }
+    @Environment(\.moduleLayout) private var layout
+    /// Finished is good news: green on the phone.
+    private var done: Color { layout == .sidebar ? layout.accent : Look.green }
 
     var body: some View {
         let report = session.data
         // The shared file carries the page as it is now, review and all, with
         // table views only if Settings' "Table views in shared reports" says so.
         let html = session.html(options: FinanceReportHTML.Options(includeTables: preferences.includeTables))
-        Form {
+        ModuleForm {
             Section {
                 header(report)
                     .frame(maxWidth: .infinity)
@@ -112,7 +114,10 @@ private struct MonthFinishedContent: View {
             }
 
             Section {
-                LabeledContent("Balances", value: progress.label)
+                LabeledContent("Balances", value: checklist.balances.label)
+                if checklist.points.total > 0 {
+                    LabeledContent("Points", value: checklist.points.label)
+                }
                 if let report, !report.metals.items.isEmpty {
                     LabeledContent("Gold · silver", value: "\(Self.price(month.goldPricePerOz)) · \(Self.price(month.silverPricePerOz)) an oz")
                 }
@@ -149,7 +154,7 @@ private struct MonthFinishedContent: View {
                 .font(.system(size: 30, weight: .bold))
                 .foregroundStyle(.white)
                 .frame(width: 64, height: 64)
-                .background(accent, in: Circle())
+                .background(done, in: Circle())
                 .accessibilityHidden(true)
             Text("\(month.monthName) is finished")
                 .font(.title.bold())
@@ -166,7 +171,7 @@ private struct MonthFinishedContent: View {
                     if let deltaText = hero.deltaText, let delta = hero.delta {
                         Text(deltaText)
                             .fontWeight(.semibold)
-                            .foregroundStyle(delta < 0 ? Color.red : accent)
+                            .foregroundStyle(delta < 0 ? (layout == .sidebar ? .red : Look.red) : done)
                         if let name = hero.comparisonName {
                             Text("on \(name)")
                                 .foregroundStyle(.secondary)
@@ -194,28 +199,34 @@ private struct MonthFinishedContent: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            HStack(spacing: 10) {
-                Button(action: openReport) {
-                    Text("Open Report")
-                        .fontWeight(.semibold)
-                        .frame(maxWidth: .infinity)
-                }
-                .primaryActionStyle(tint: accent)
-                .controlSize(.large)
-
-                if let file = session.shareFile {
-                    ShareLink(item: file, preview: SharePreview(ReportNaming.documentName(for: report.scope, ownerName: nil))) {
-                        Label("Share", systemImage: "square.and.arrow.up")
-                            .fontWeight(.semibold)
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.large)
-                    .tint(accent)
-                }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) { reportButtons(report) }
+                VStack(spacing: 10) { reportButtons(report) }
             }
         }
         .padding(.vertical, 6)
+    }
+
+    @ViewBuilder
+    private func reportButtons(_ report: FinanceReportData) -> some View {
+        Button(action: openReport) {
+            Text("Open Report")
+                .fontWeight(.semibold)
+                .frame(maxWidth: .infinity)
+        }
+        .modulePrimaryAction()
+        .controlSize(.large)
+
+        if let file = session.shareFile {
+            ShareLink(item: file, preview: SharePreview(ReportNaming.documentName(for: report.scope, ownerName: nil))) {
+                Label("Share", systemImage: "square.and.arrow.up")
+                    .fontWeight(.semibold)
+                    .frame(maxWidth: .infinity)
+            }
+            .moduleSecondaryAction()
+            .controlSize(.large)
+            .moduleTint()
+        }
     }
 
     /// "$4,420" for gold, "$50.50" for silver — cents only where they say something.
@@ -233,7 +244,7 @@ private struct ReviewReadyRow: View {
         HStack(spacing: 12) {
             Image(systemName: "sparkles")
                 .font(.title2)
-                .foregroundStyle(.purple)
+                .foregroundStyle(LayoutColor(phone: Look.blue, mac: .purple))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.isWriting ? "Writing the review…" : "Review is ready")

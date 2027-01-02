@@ -50,7 +50,7 @@ struct TripPeopleSheet: View {
         let linkTargets = onICloud.filter { $0.key != nil }
 
         SheetStack {
-            List {
+            ModuleList {
                 Section {
                     ForEach(onICloud) { person in
                         HStack(spacing: 6) {
@@ -112,6 +112,7 @@ struct TripPeopleSheet: View {
                     }
                 }
             }
+            .phonePage()
             .navigationTitle("People")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

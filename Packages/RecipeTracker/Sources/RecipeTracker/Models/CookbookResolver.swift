@@ -9,8 +9,7 @@ import Foundation
 /// and from then on new recipes go into the shared one so both people see
 /// them. Everything already in the private cookbook stays put and is still
 /// listed — the list shows every cookbook's recipes together — it just isn't
-/// shared unless that one is shared too. The same arrangement as Points'
-/// `HouseholdResolver`.
+/// shared unless that one is shared too.
 public enum CookbookResolver {
     /// Preference order: an editable cookbook shared with this device, then
     /// this device's own oldest, then a new one in the private store.
@@ -35,7 +34,7 @@ public enum CookbookResolver {
     /// partner shared with it. Share with Partner goes through this, not
     /// `forWriting`: once a partner's share is accepted, `forWriting` hands
     /// back *their* cookbook, and the button would open their share as a mere
-    /// participant (what Points' Share did at first).
+    /// participant (what the old Points tracker's Share did at first).
     @MainActor
     public static func own(in context: NSManagedObjectContext, container: NSPersistentCloudKitContainer?) -> SharedCookbook {
         own(in: context, container: container, among: all(in: context))
@@ -61,7 +60,8 @@ public enum CookbookResolver {
 
         // `name:` must be spelled out: a bare `SharedCookbook(context:)`
         // resolves to NSManagedObject's inherited `init(context:)`, whose body
-        // isn't ours — see `HouseholdResolver.own` in Points.
+        // isn't ours: the entity is looked up by class name, and our defaults
+        // are never set.
         let cookbook = SharedCookbook(context: context, name: "Cookbook")
         if let privateStore {
             context.assign(cookbook, to: privateStore)

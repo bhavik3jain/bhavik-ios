@@ -45,6 +45,7 @@ struct ExpenseEditorView: View {
                     ProgressView()
                 }
             }
+            .phonePage()
             .navigationTitle(expense == nil ? "Add Expense" : "Edit Expense")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -99,7 +100,7 @@ struct ExpenseEditorView: View {
         let listed = candidates + value.included.filter { !candidates.contains($0) }
         let preview = Dictionary(value.preview().map { ($0.key, $0.value) }, uniquingKeysWith: { first, _ in first })
 
-        Form {
+        ModuleForm {
             Section {
                 MoneyField(title: "Amount", text: state.amountText, currencyCode: state.currencyCode)
                 TextField("What for (Dinner at Ramiro)", text: state.title)
@@ -150,7 +151,7 @@ struct ExpenseEditorView: View {
             } footer: {
                 if let remaining = value.remainingText() {
                     Text(remaining)
-                        .foregroundStyle(value.addsUp() ? Color.secondary : Color.orange)
+                        .foregroundStyle(value.addsUp() ? AnyShapeStyle(.secondary) : AnyShapeStyle(.moduleWarning))
                 } else if value.included.isEmpty {
                     Text("Tick at least one person.")
                 }
@@ -184,7 +185,7 @@ struct ExpenseEditorView: View {
                 state.wrappedValue.toggle(key, order: order)
             } label: {
                 Image(systemName: included ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(included ? TripTrackerModule.accent.color : .secondary)
+                    .foregroundStyle(included ? AnyShapeStyle(.moduleAccent) : AnyShapeStyle(.secondary))
                     .font(.title3)
             }
             .buttonStyle(.borderless)

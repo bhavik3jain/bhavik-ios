@@ -11,6 +11,8 @@ struct PersonView: View {
     @Environment(\.managedObjectContext) private var context
     @Environment(\.fantasyPersistentContainer) private var container
 
+    @Environment(\.moduleLayout) private var layout
+
     private var fetch = FantasyFetch()
     @State private var isRenaming = false
     @State private var name = ""
@@ -29,11 +31,19 @@ struct PersonView: View {
     }
 
     private func page(_ person: FantasyRecords.Person, _ manager: SharedFantasyManager) -> some View {
-        List {
+        ModuleList {
+            if layout == .tabs {
+                Section {
+                    PersonFigures(person: person)
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                }
+            }
             Section {
-                LabeledContent("Titles", value: person.titles.formatted())
+                // On the phone these two are the big figures above.
+                if layout == .sidebar { LabeledContent("Titles", value: person.titles.formatted()) }
                 LabeledContent("Runner-up", value: person.runnerUps.formatted())
-                LabeledContent("Weekly wins", value: person.weeklyWins.formatted())
+                if layout == .sidebar { LabeledContent("Weekly wins", value: person.weeklyWins.formatted()) }
                 if let net = person.net {
                     LabeledContent("Won", value: FantasyMoney.text(person.winnings))
                     LabeledContent("Buy-ins", value: FantasyMoney.text(person.buyIns))
@@ -63,9 +73,10 @@ struct PersonView: View {
         }
         .readableWidthInSidebar()
         .navigationTitle(person.name)
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if desk.isEditable(manager) {
-                ToolbarItem(placement: .primaryAction) {
+                BarItem {
                     Menu {
                         Button("Rename", systemImage: "pencil") {
                             name = manager.name
@@ -83,7 +94,7 @@ struct PersonView: View {
                             }
                         }
                     } label: {
-                        Label("More", systemImage: "ellipsis.circle")
+                        Label("More", systemImage: layout.moreSymbol)
                     }
                     .help("More")
                 }
@@ -102,6 +113,29 @@ struct PersonView: View {
     }
 }
 
+/// Titles and weekly wins, on two cards side by side.
+private struct PersonFigures: View {
+    let person: FantasyRecords.Person
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: Look.gap))
+            : AnyLayout(HStackLayout(spacing: Look.gap))
+        layout {
+            figure("Titles", person.titles)
+            figure("Weekly wins", person.weeklyWins)
+        }
+    }
+
+    private func figure(_ title: String, _ count: Int) -> some View {
+        CardHeading(title, value: count.formatted())
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(18)
+            .lookCard()
+    }
+}
+
 private struct YearRow: View {
     let year: FantasyRecords.Year
 
@@ -115,7 +149,7 @@ private struct YearRow: View {
                     if year.isChampion {
                         Image(systemName: "trophy.fill")
                             .imageScale(.small)
-                            .foregroundStyle(FantasyTrackerModule.accent.color)
+                            .foregroundStyle(.moduleMark)
                             .accessibilityHidden(true)
                     }
                 }
@@ -154,7 +188,7 @@ private struct MergeView: View {
         let name = SeasonLedger.name(manager)
         let pickedName = SeasonLedger.name(picked)
         SheetStack {
-            Form {
+            ModuleForm {
                 Section {
                     ForEach(others.filter { !$0.isGone }) { other in
                         Button {
@@ -191,7 +225,7 @@ private struct MergeView: View {
                 Text(message(other))
             }
         }
-        .tint(FantasyTrackerModule.accent.color)
+        .moduleTint()
     }
 
     private func message(_ other: SharedFantasyManager) -> String {

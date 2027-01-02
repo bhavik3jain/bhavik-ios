@@ -29,6 +29,16 @@ enum TodoDayText {
         day.date(in: calendar).formatted(style(calendar, locale).weekday(.wide))
     }
 
+    /// "M", for a strip of days.
+    static func letter(_ day: TodoDay, calendar: Calendar = .current, locale: Locale = .current) -> String {
+        day.date(in: calendar).formatted(style(calendar, locale).weekday(.narrow))
+    }
+
+    /// "21".
+    static func number(_ day: TodoDay, calendar: Calendar = .current, locale: Locale = .current) -> String {
+        day.date(in: calendar).formatted(style(calendar, locale).day())
+    }
+
     /// "21 Dec".
     static func date(_ day: TodoDay, calendar: Calendar = .current, locale: Locale = .current) -> String {
         day.date(in: calendar).formatted(style(calendar, locale).day().month(.abbreviated))

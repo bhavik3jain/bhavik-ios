@@ -145,7 +145,7 @@ private struct TrackerBlock: View {
     }
 }
 
-private struct TrackerIcon: View {
+struct TrackerIcon: View {
     let tracker: WidgetSnapshot.Tracker
     let size: CGFloat
     @Environment(\.colorScheme) private var colorScheme

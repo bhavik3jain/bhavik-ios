@@ -22,7 +22,7 @@ struct NewExerciseView: View {
 
     var body: some View {
         SheetStack {
-            Form {
+            ModuleForm {
                 Section {
                     TextField("Name", text: $name)
                     Picker("Type", selection: $muscleGroup) {
@@ -35,6 +35,7 @@ struct NewExerciseView: View {
                     Text(muscleGroup == .cardio ? "Logged by distance and time." : "Logged by weight and reps.")
                 }
             }
+            .phonePage()
             .navigationTitle("New Exercise")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

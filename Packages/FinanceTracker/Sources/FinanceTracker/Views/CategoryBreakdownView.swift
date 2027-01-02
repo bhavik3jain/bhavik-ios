@@ -3,7 +3,8 @@ import Core
 import SwiftUI
 
 /// Fixed colours for spending categories, biggest first, so the Transactions
-/// bar, the Categories donut and its rows agree. Left to Swift Charts, each
+/// bar, the Categories donut and its rows agree. The Mac's: the phone has no
+/// colour that means nothing, and shows the same rows in ink. Left to Swift Charts, each
 /// chart picked its own, and a legend dot matched nothing outside its chart.
 enum CategoryPalette {
     static let colors: [Color] = [.blue, .green, .orange, .purple, .red, .teal, .yellow, .indigo, .mint, .pink, .brown, .cyan]
@@ -30,6 +31,7 @@ enum CategoryPalette {
 struct CategoryBreakdownSections: View {
     let transactions: [SharedFinanceTransaction]
     let periodTitle: String
+    @Environment(\.moduleLayout) private var layout
 
     var body: some View {
         let rows = SpendingSummary.breakdown(transactions)
@@ -41,8 +43,23 @@ struct CategoryBreakdownSections: View {
             }
         } else {
             Section {
-                CategoryDonut(rows: rows, domain: domain, total: SpendingSummary.total(transactions), periodTitle: periodTitle)
-                    .padding(.vertical, 8)
+                if layout == .sidebar {
+                    CategoryDonut(rows: rows, domain: domain, total: SpendingSummary.total(transactions), periodTitle: periodTitle)
+                        .padding(.vertical, 8)
+                } else {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Spent")
+                            .lookFont(15, relativeTo: .subheadline)
+                            .foregroundStyle(Look.secondary)
+                        Text(FinanceFormat.money(SpendingSummary.total(transactions)))
+                            .financeFigure()
+                        Text(counted(transactions.count, "transaction"))
+                            .lookFont(15, relativeTo: .subheadline)
+                            .foregroundStyle(Look.secondary)
+                    }
+                    .padding(.vertical, 6)
+                    .accessibilityElement(children: .combine)
+                }
             }
             Section("By category") {
                 ForEach(rows) { row in
@@ -113,22 +130,30 @@ private struct CategoryDonut: View {
 private struct CategoryRowLabel: View {
     let row: CategoryBreakdown
     let color: Color
+    @Environment(\.moduleLayout) private var layout
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 8) {
-                Circle()
-                    .fill(color)
-                    .frame(width: 9, height: 9)
+        VStack(alignment: .leading, spacing: layout == .sidebar ? 4 : 8) {
+            AcrossRow(spacing: 8) {
+                // It finds the row's slice of the donut, which only the Mac has.
+                if layout == .sidebar {
+                    Circle()
+                        .fill(color)
+                        .frame(width: 9, height: 9)
+                }
                 Text(row.name)
                     .fontWeight(.medium)
                 Spacer()
                 Text(FinanceFormat.cents(row.total))
                     .monospacedDigit()
-                    .foregroundStyle(row.total < 0 ? Color.green : Color.primary)
+                    .foregroundStyle(row.total < 0 ? .moduleGood : .modulePlain)
             }
-            ProgressView(value: row.share)
-                .tint(color)
+            if layout == .sidebar {
+                ProgressView(value: row.share)
+                    .tint(color)
+            } else {
+                LookBar(row.share, color: Look.ink)
+            }
             Text("\(counted(row.count, "transaction")) · \(row.share.formatted(.percent.precision(.fractionLength(0))))")
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -143,7 +168,7 @@ private struct CategoryTransactionsView: View {
     let transactions: [SharedFinanceTransaction]
 
     var body: some View {
-        List {
+        ModuleList {
             Section {
                 ForEach(transactions.sorted { $0.date > $1.date }) { transaction in
                     TransactionRow(transaction: transaction)

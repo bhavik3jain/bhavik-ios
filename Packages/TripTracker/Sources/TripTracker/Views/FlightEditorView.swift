@@ -68,7 +68,7 @@ struct FlightEditorView: View {
 
     var body: some View {
         SheetStack {
-            Form {
+            ModuleForm {
                 Section("Flight") {
                     HStack {
                         TextField("Airline (BA)", text: $airlineCode)
@@ -123,6 +123,7 @@ struct FlightEditorView: View {
                     }
                 }
             }
+            .phonePage()
             .navigationTitle(flight == nil ? "Add Flight" : "Edit Flight")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

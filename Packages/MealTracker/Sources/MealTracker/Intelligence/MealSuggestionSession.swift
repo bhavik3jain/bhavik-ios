@@ -1,3 +1,4 @@
+import Core
 import Foundation
 import Observation
 
@@ -43,10 +44,13 @@ final class MealSuggestionSession {
         show(MealSuggestionDraft(slots), over: old)
 
         /// What to ask about a week: not the slots picked by hand, nor the
-        /// nights usually out.
+        /// nights usually out, nor the breakfasts. Those are a household's own
+        /// few, with little to choose, and with them the model had half as
+        /// many slots again to answer for in the same room.
+        func asks(_ slot: MealOpenSlot) -> Bool { slot.awayNote == nil && slot.ref.slot != .breakfast }
         func brief(_ slots: [MealOpenSlot]) -> MealSuggestionBrief {
-            let taken = Array(chosen.values.map(\.dish)) + slots.filter { $0.awayNote != nil }.compactMap { $0.pick?.dish }
-            return MealSuggestionBrief(slots: slots.filter { $0.awayNote == nil && chosen[$0.ref] == nil }, wish: wish, people: people, taken: taken)
+            let taken = Array(chosen.values.map(\.dish)) + slots.filter { !asks($0) }.compactMap { $0.pick?.dish }
+            return MealSuggestionBrief(slots: slots.filter { asks($0) && chosen[$0.ref] == nil }, wish: wish, people: people, taken: taken)
         }
         guard let advisor, !brief(slots).isEmpty else { return note() }
 
@@ -94,6 +98,7 @@ final class MealSuggestionSession {
 
     func setKept(_ isKept: Bool, _ ref: MealSlotRef) { draft.setKept(isKept, ref) }
     func swap(_ ref: MealSlotRef) { draft.swap(ref) }
+    func toggle(_ step: PrepStep.ID, _ ref: MealSlotRef) { draft.toggle(step, ref) }
     func choose(_ candidate: MealCandidate, for ref: MealSlotRef) { draft.choose(candidate, for: ref) }
 
     private func show(_ new: MealSuggestionDraft, over old: MealSuggestionDraft) {

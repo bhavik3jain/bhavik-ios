@@ -51,7 +51,7 @@ struct PlaceSuggestionsSheet: View {
         let scopes = SuggestionScope.choices(for: trip, keeping: scope)
 
         NavigationStack {
-            List {
+            ModuleList {
                 if availability == .available {
                     askSection
                 }
@@ -64,7 +64,7 @@ struct PlaceSuggestionsSheet: View {
                             }
                         }
                         .pickerStyle(.menu)
-                        .tint(TripTrackerModule.accent.color)
+                        .moduleTint()
                     }
                 }
 
@@ -111,6 +111,7 @@ struct PlaceSuggestionsSheet: View {
                     }
                 }
             }
+            .phonePage()
             .navigationTitle("Suggest Places")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -136,7 +137,7 @@ struct PlaceSuggestionsSheet: View {
         Section {
             HStack(spacing: 8) {
                 Image(systemName: "sparkles")
-                    .foregroundStyle(TripTrackerModule.accent.color)
+                    .foregroundStyle(.moduleAccent)
                 TextField(SuggestionsNote.askPlaceholder, text: $askText)
                     .submitLabel(.search)
                     .onSubmit(submitAsk)
@@ -147,7 +148,7 @@ struct PlaceSuggestionsSheet: View {
                         askNote = nil
                     } label: {
                         Image(systemName: "xmark.circle.fill")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(LayoutColor(phone: Look.secondary, mac: .secondary))
                     }
                     .buttonStyle(.borderless)
                     .accessibilityLabel("Clear request")
@@ -225,6 +226,7 @@ struct SuggestionRow: View {
     let canEdit: Bool
     /// A day, or `SharedItineraryItem.unassignedDayIndex` for Ideas.
     let add: (Int) -> Void
+    @Environment(\.moduleLayout) private var layout
 
     var body: some View {
         let existing = SharedItineraryItem.existing(suggestion, in: trip)
@@ -238,7 +240,7 @@ struct SuggestionRow: View {
                     if !detail.isEmpty {
                         Text(detail)
                             .font(.subheadline)
-                            .foregroundStyle(TripTrackerModule.accent.color)
+                            .foregroundStyle(layout == .tabs ? AnyShapeStyle(Look.ink) : AnyShapeStyle(.moduleAccent))
                     }
                     if suggestion.isModelPick {
                         Label(suggestion.why, systemImage: "sparkles")
@@ -269,7 +271,7 @@ struct SuggestionRow: View {
                         Label("Add to Ideas", systemImage: "lightbulb")
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .moduleProminentAction()
 
                     Menu {
                         Section("Add to") {
@@ -281,10 +283,12 @@ struct SuggestionRow: View {
                         Label("Add to Day", systemImage: "calendar.badge.plus")
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.bordered)
+                    .moduleSecondaryAction()
                 }
                 .font(.subheadline)
-                .tint(TripTrackerModule.accent.color)
+                .controlSize(layout == .tabs ? .large : .regular)
+                .buttonBorderShape(layout == .tabs ? .capsule : .automatic)
+                .moduleTint()
             }
         }
         .padding(.vertical, 4)

@@ -3,9 +3,7 @@ import SwiftUI
 
 /// The trackers' Overview cards in rows, sized and placed where Core's
 /// `OverviewGrid` says: three to a row where they fit, two where they don't,
-/// Trips two columns wide. The Mac's Overview and the open iPhone Duo's hub
-/// (`HubDashboard`) both draw through this, each with its own scroll view and
-/// chrome around it, so the two grids can't drift apart.
+/// Trips two columns wide.
 struct OverviewCardRows<Card: View>: View {
     /// The width to lay out in, padding included — the scroll view's.
     let width: CGFloat

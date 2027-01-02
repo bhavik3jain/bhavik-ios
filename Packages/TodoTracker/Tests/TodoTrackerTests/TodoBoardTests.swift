@@ -195,3 +195,21 @@ private func glance(_ entries: [TodoEntry]) -> TodoGlance {
     #expect(TodoDraft.entry("\n") == ([], ""))
     #expect(TodoDraft.entry("") == ([], ""))
 }
+
+@Test func aStripDaySaysWhatIsLeft() {
+    let result = board([
+        entry("late", "2026-12-22"),
+        entry("now", "2026-12-24"),
+        entry("finished", "2026-12-25", done: 100),
+    ])
+    #expect(result.on("2026-12-24").hasOpen)
+    #expect(result.on("2026-12-24").spoken.hasSuffix("Today, 1 overdue, 1 to do"))
+    #expect(!result.on("2026-12-25").hasOpen)
+    #expect(result.on("2026-12-25").spoken.hasSuffix("nothing to do"))
+}
+
+@Test func aStripDayIsALetterAndANumber() {
+    let locale = Locale(identifier: "en_US")
+    #expect(TodoDayText.letter(today, calendar: calendar(firstWeekday: 2), locale: locale) == "T")
+    #expect(TodoDayText.number(today, calendar: calendar(firstWeekday: 2), locale: locale) == "24")
+}

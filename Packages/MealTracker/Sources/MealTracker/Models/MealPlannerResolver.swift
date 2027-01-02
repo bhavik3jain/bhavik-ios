@@ -19,7 +19,8 @@ public enum MealPlannerResolver {
 
         // `name:` must be spelled out: a bare `SharedMealPlanner(context:)`
         // resolves to NSManagedObject's inherited `init(context:)`, whose body
-        // isn't ours — see `HouseholdResolver.own` in Points.
+        // isn't ours: the entity is looked up by class name, and our defaults
+        // are never set.
         let planner = SharedMealPlanner(context: context, name: SharedMealPlanner.defaultName)
         if let privateStore = container?.privatePersistentStore {
             context.assign(planner, to: privateStore)

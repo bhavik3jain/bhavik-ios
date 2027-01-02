@@ -56,7 +56,7 @@ public enum FuelTrackerModule {
     /// See Core's `ModulePersistentContainers.swift`.
     ///
     /// `section` is the Mac sidebar's selection, which picks the section in
-    /// place of a tab bar; leave it nil on the phone.
+    /// place of the section pill; leave it nil on the phone.
     @MainActor
     public static func rootView(
         context: NSManagedObjectContext,

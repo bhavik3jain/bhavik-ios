@@ -60,7 +60,7 @@ struct RecipeLinkCard: View {
             Button { open(link) } label: {
                 Label(link.isVideo ? "Watch" : "Open", systemImage: link.isVideo ? "play.fill" : "safari")
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(RecipeColors.onAccent)
                     .frame(maxWidth: .infinity, minHeight: 50)
                     .background(RecipeColors.accent, in: Capsule())
                     .contentShape(Capsule())
@@ -83,9 +83,9 @@ struct RecipeTile: View {
         let shape = RoundedRectangle(cornerRadius: size * 0.27, style: .continuous)
         ZStack {
             if icon == .title {
-                shape.strokeBorder(isSelected ? Color.white : RecipeColors.dashed, style: StrokeStyle(lineWidth: size > 60 ? 2 : 1.5, dash: [3.5, 2.5]))
+                shape.strokeBorder(isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(RecipeColors.dashed), style: StrokeStyle(lineWidth: size > 60 ? 2 : 1.5, dash: [3.5, 2.5]))
             } else {
-                shape.fill(isSelected ? Color.white : RecipeColors.tint)
+                shape.fill(isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(RecipeColors.tint))
             }
             picture
         }
@@ -96,20 +96,20 @@ struct RecipeTile: View {
 
     @ViewBuilder
     private var picture: some View {
-        let red = isSelected ? RecipeColors.onWhite : RecipeColors.accentText
+        let ink = isSelected ? RecipeColors.onWhite : RecipeColors.mark
         switch icon {
         case .place(let place):
-            RecipeGlyphView(fixed: RecipeGlyph(place), size: size * 0.68, weight: 1.7).foregroundStyle(red)
+            RecipeGlyphView(fixed: RecipeGlyph(place), size: size * 0.68, weight: 1.7).foregroundStyle(ink)
         case .list:
-            RecipeGlyphView(fixed: .list, size: size * 0.68, weight: 1.7).foregroundStyle(red)
+            RecipeGlyphView(fixed: .list, size: size * 0.68, weight: 1.7).foregroundStyle(ink)
         case .title:
             Image(systemName: "pencil")
                 .font(.system(size: size * 0.42, weight: .medium))
-                .foregroundStyle(isSelected ? .white : RecipeColors.secondary)
+                .foregroundStyle(isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(RecipeColors.secondary))
         case .video:
-            Image(systemName: "play.fill").font(.system(size: size * 0.4)).foregroundStyle(red)
+            Image(systemName: "play.fill").font(.system(size: size * 0.4)).foregroundStyle(ink)
         case .link:
-            Image(systemName: "link").font(.system(size: size * 0.42, weight: .medium)).foregroundStyle(red)
+            Image(systemName: "link").font(.system(size: size * 0.42, weight: .medium)).foregroundStyle(ink)
         }
     }
 }

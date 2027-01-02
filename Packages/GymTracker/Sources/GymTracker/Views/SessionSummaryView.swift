@@ -5,21 +5,30 @@ import SwiftUI
 struct SessionSummaryView: View {
     let session: WorkoutSession
 
+    @Environment(\.moduleLayout) private var layout
     @Environment(\.modelContext) private var modelContext
     @State private var isEditing = false
 
     var body: some View {
-        List {
-            Section {
-                HStack {
-                    Text(session.startedAt, format: .dateTime.month().day().year())
-                    Spacer()
-                    if let finishedAt = session.finishedAt {
-                        Text(finishedAt.timeIntervalSince(session.startedAt).formattedDuration)
-                            .foregroundStyle(.secondary)
-                    }
+        ModuleList {
+            if layout == .tabs {
+                Section {
+                    NavyFact(title: session.startedAt.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()), detail: WorkoutStats.summaryLine(for: session))
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
                 }
-                .font(.subheadline)
+            } else {
+                Section {
+                    HStack {
+                        Text(session.startedAt, format: .dateTime.month().day().year())
+                        Spacer()
+                        if let finishedAt = session.finishedAt {
+                            Text(finishedAt.timeIntervalSince(session.startedAt).formattedDuration)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .font(.subheadline)
+                }
             }
 
             ForEach(session.exerciseGroups) { group in
@@ -35,17 +44,19 @@ struct SessionSummaryView: View {
                             Spacer()
                             if set.isCompleted {
                                 Image(systemName: "checkmark.circle.fill")
-                                    .foregroundStyle(GymTrackerModule.accent.color)
+                                    .foregroundStyle(.moduleAccent)
+                                    .accessibilityLabel("Done")
                             }
                         }
                     }
                 }
             }
         }
+        .phonePage()
         .navigationTitle(session.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
+            BarItem {
                 Button("Edit") { isEditing = true }
                     .help("Change this workout's sets")
             }
@@ -80,7 +91,7 @@ private struct EditWorkoutView: View {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Done") { dismiss() }
                             .fontWeight(.semibold)
-                            .tint(GymTrackerModule.accent.color)
+                            .moduleTint()
                     }
                 }
         }

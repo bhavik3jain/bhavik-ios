@@ -3,6 +3,14 @@ import Core
 import CoreData
 import SwiftUI
 
+/// Spending's three views. The Summary's budgets open on the last.
+enum SpendingMode: String, CaseIterable, Identifiable {
+    case transactions = "Transactions"
+    case categories = "Categories"
+    case budget = "Budget"
+    var id: String { rawValue }
+}
+
 /// A month's transactions — on cards and from cash accounts — and how they
 /// sit against its budgets.
 struct SpendingView: View {
@@ -11,12 +19,7 @@ struct SpendingView: View {
     @Environment(\.financePersistentContainer) private var container
     var data = FinanceFetches()
 
-    private enum Mode: String, CaseIterable, Identifiable {
-        case transactions = "Transactions"
-        case categories = "Categories"
-        case budget = "Budget"
-        var id: String { rawValue }
-    }
+    private typealias Mode = SpendingMode
 
     /// Remembered, so Spending reopens on the view last used.
     @AppStorage("finance.spendingMode") private var mode = Mode.transactions
@@ -47,10 +50,11 @@ struct SpendingView: View {
                     list(snapshot, period: period, isEditable: isEditable)
                 }
             }
-            .navigationTitle(isVerifyingOnMac ? "Verify Statement" : "Spending")
+            .navigationTitle(isVerifyingOnMac ? "Verify Statement" : layout == .sidebar ? "Spending" : period.title)
+            .moduleScreen()
             .toolbar {
                 if layout == .sidebar, !isVerifyingOnMac {
-                    ToolbarItem(placement: .primaryAction) {
+                    BarItem {
                         Picker("View", selection: $mode) {
                             ForEach(Mode.allCases) { Text($0.rawValue).tag($0) }
                         }
@@ -59,22 +63,28 @@ struct SpendingView: View {
                         .fixedSize()
                     }
                 }
-                ToolbarItem(placement: .navigation) {
-                    monthMenu(snapshot, selected: period)
+                // On the phone the month is the title, and a tap on it picks another.
+                if layout == .sidebar {
+                    ToolbarItem(placement: .navigation) {
+                        monthMenu(snapshot, selected: period)
+                    }
+                } else {
+                    ToolbarItem(placement: .principal) {
+                        monthMenu(snapshot, selected: period)
+                    }
                 }
                 if isEditable, mode == .transactions, !isVerifyingOnMac {
-                    ToolbarItem(placement: .primaryAction) {
+                    BarItem {
                         Button {
                             isVerifying = true
                         } label: {
-                            Image(systemName: "checkmark.seal")
+                            Label("Verify a Statement", systemImage: "checkmark.seal").labelStyle(.iconOnly)
                         }
-                        .accessibilityLabel("Verify a Statement")
                         .disabled(snapshot.cards.isEmpty)
                     }
                 }
                 if isEditable, !isVerifyingOnMac {
-                    ToolbarItem(placement: .primaryAction) {
+                    BarItem {
                         addButton(snapshot, month: snapshot.household?.month(for: period))
                     }
                 }
@@ -119,25 +129,22 @@ struct SpendingView: View {
             Button {
                 adding = true
             } label: {
-                Image(systemName: "plus")
+                Label("Add Transaction", systemImage: "plus").labelStyle(.iconOnly)
             }
-            .accessibilityLabel("Add Transaction")
             .disabled(snapshot.paymentAccounts.isEmpty)
         case .categories:
             Menu {
                 addTransaction
                 addCategory
             } label: {
-                Image(systemName: "plus")
+                Label("Add", systemImage: "plus").labelStyle(.iconOnly)
             }
-            .accessibilityLabel("Add")
         case .budget:
             Button {
                 if let month { categoryEditor = .init(month: month, category: nil) }
             } label: {
-                Image(systemName: "plus")
+                Label("Add Category", systemImage: "plus").labelStyle(.iconOnly)
             }
-            .accessibilityLabel("Add Category")
             .disabled(month == nil)
         }
     }
@@ -145,7 +152,7 @@ struct SpendingView: View {
     // MARK: - Transactions
 
     private func list(_ snapshot: FinanceSnapshot, period: YearMonth, isEditable: Bool) -> some View {
-        List {
+        ModuleList {
             // On the Mac this switch is in the toolbar, not a list row.
             if layout == .tabs {
                 Section {
@@ -291,8 +298,10 @@ struct SpendingView: View {
             Section {
                 cardChips(snapshot, period: period, monthTransactions: monthTransactions)
 
+                // A colour a category is the Mac's: on the phone, Categories
+                // has them by size.
                 let categories = SpendingSummary.byCategory(shown)
-                if !categories.isEmpty {
+                if layout == .sidebar, !categories.isEmpty {
                     CategoryBar(totals: categories)
                 }
             }
@@ -324,10 +333,11 @@ struct SpendingView: View {
                     }
                 }
             } header: {
-                HStack {
+                AcrossRow {
                     Text(day.day, format: .dateTime.weekday(.wide).day().month(.abbreviated))
                     Spacer()
                     Text(FinanceFormat.cents(day.total))
+                        .headerDetail()
                         .monospacedDigit()
                 }
             }
@@ -340,28 +350,32 @@ struct SpendingView: View {
     private func budgetSections(_ snapshot: FinanceSnapshot, period: YearMonth, isEditable: Bool) -> some View {
         if let month = snapshot.household?.month(for: period) {
             let status = BudgetStatus(month: month)
-            Section {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Left this month")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    Text(FinanceFormat.money(status.left))
-                        .font(.system(size: 34, weight: .bold, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(status.left < 0 ? Color.orange : Color.primary)
-                    Text("\(FinanceFormat.money(status.totalSpent)) spent of \(FinanceFormat.money(status.totalLimit))")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    BudgetBar(fraction: status.totalLimit > 0 ? status.totalSpent / status.totalLimit : 0,
-                              pace: status.pace,
-                              state: status.overallState)
-                    if status.unbudgeted != 0 {
-                        Text("\(FinanceFormat.money(status.unbudgeted)) more in categories with no budget.")
-                            .font(.caption)
+            if layout == .sidebar {
+                Section {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Left this month")
+                            .font(.subheadline)
                             .foregroundStyle(.secondary)
+                        Text(FinanceFormat.money(status.left))
+                            .font(.system(size: 34, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(status.left < 0 ? Color.orange : Color.primary)
+                        Text("\(FinanceFormat.money(status.totalSpent)) spent of \(FinanceFormat.money(status.totalLimit))")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                        BudgetBar(fraction: status.totalLimit > 0 ? status.totalSpent / status.totalLimit : 0,
+                                  pace: status.pace,
+                                  state: status.overallState)
+                        if status.unbudgeted != 0 {
+                            Text("\(FinanceFormat.money(status.unbudgeted)) more in categories with no budget.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
                     }
+                    .padding(.vertical, 4)
                 }
-                .padding(.vertical, 4)
+            } else {
+                phoneBudgetLead(month, period: period, status: status)
             }
 
             if status.lines.isEmpty, status.unbudgetedLines.isEmpty {
@@ -383,7 +397,9 @@ struct SpendingView: View {
                 } header: {
                     Text("Budgeted")
                 } footer: {
-                    Text("The line on each bar is how far through \(period.monthName) we are. Budgets carry into the next month when it's started.")
+                    Text(layout == .sidebar
+                        ? "The line on each bar is how far through \(period.monthName) we are. Budgets carry into the next month when it's started."
+                        : "Budgets carry into the next month when it's started.")
                 }
             }
 
@@ -406,6 +422,35 @@ struct SpendingView: View {
             Section {
                 Text("Start \(period.title) under Months to give it a budget.")
                     .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    /// The phone's: what's left, the month so far against an even pace, and
+    /// what's gone on things with no budget.
+    private func phoneBudgetLead(_ month: SharedFinanceMonth, period: YearMonth, status: BudgetStatus) -> some View {
+        let lead = SpendLead(status)
+        return Section {
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(lead.title)
+                        .lookFont(15, relativeTo: .subheadline)
+                        .foregroundStyle(Look.secondary)
+                    Text(lead.figure)
+                        .foregroundStyle(lead.meaning == .bad ? Look.red : Look.ink)
+                        .financeFigure()
+                }
+                .accessibilityElement(children: .combine)
+                if lead.hasBudget {
+                    PaceChart(pace: FinanceTile.pace(period: period, status: status, transactions: month.transactionsInMonth))
+                        .frame(height: 110)
+                    SpendLeadWords(lead: lead)
+                }
+            }
+            .padding(.vertical, 8)
+        } footer: {
+            if lead.hasBudget, status.unbudgeted != 0 {
+                Text("\(FinanceFormat.money(status.unbudgeted)) more in categories with no budget.")
             }
         }
     }
@@ -454,8 +499,23 @@ struct SpendingView: View {
                 }
             }
         } label: {
-            Label(selected.shortName, systemImage: "calendar")
-                .labelStyle(.titleAndIcon)
+            if layout == .sidebar {
+                Label(selected.shortName, systemImage: "calendar")
+                    .labelStyle(.titleAndIcon)
+            } else {
+                HStack(spacing: 5) {
+                    Text(selected.title)
+                        .font(.headline)
+                    Image(systemName: "chevron.down.circle.fill")
+                        .imageScale(.small)
+                        .foregroundStyle(Look.secondary)
+                }
+                .foregroundStyle(Look.ink)
+                .frame(minHeight: 44)
+                .contentShape(.rect)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Month, \(selected.title)")
+            }
         }
     }
 
@@ -478,7 +538,7 @@ struct TransactionRow: View {
     }
 
     private var row: some View {
-        HStack(alignment: .firstTextBaseline) {
+        AcrossRow(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 5) {
                     Text(transaction.merchant.isEmpty ? "Untitled" : transaction.merchant)
@@ -498,14 +558,14 @@ struct TransactionRow: View {
                 if transaction.isCountedOutsideItsDate {
                     Text("Counts toward \(transaction.countedPeriod.monthName)")
                         .font(.caption)
-                        .foregroundStyle(FinanceTrackerModule.accent.color)
+                        .foregroundStyle(.moduleAccent)
                 }
             }
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 2) {
                 Text(FinanceFormat.cents(transaction.actualCost))
                     .monospacedDigit()
-                    .foregroundStyle(transaction.isRefund ? Color.green : Color.primary)
+                    .foregroundStyle(transaction.isRefund ? .moduleGood : .modulePlain)
                 if transaction.isSplit {
                     Text("of \(FinanceFormat.cents(transaction.cost))")
                         .font(.caption2)
@@ -564,12 +624,44 @@ private struct BudgetBar: View {
     }
 }
 
-private struct BudgetLineRow: View {
+struct BudgetLineRow: View {
     let line: BudgetLine
     let state: BudgetState
     let pace: Double
 
+    @Environment(\.moduleLayout) private var layout
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
+        if layout == .sidebar { mac } else { phone }
+    }
+
+    /// What's gone in ink, and red only once it's over.
+    private var phone: some View {
+        let across = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
+        return VStack(alignment: .leading, spacing: 9) {
+            across {
+                Text(line.category)
+                    .lookFont(16, .medium, tracking: -0.2)
+                    .foregroundStyle(Look.ink)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
+                Text("\(Text(FinanceFormat.money(line.spent)).fontWeight(.semibold).foregroundStyle(line.isOver ? Look.red : Look.ink)) of \(FinanceFormat.money(line.limit))")
+                    .lookFont(15, relativeTo: .subheadline)
+                    .monospacedDigit()
+                    .foregroundStyle(Look.secondary)
+                    .layoutPriority(1)
+            }
+            LookBar(line.fractionSpent, color: line.isOver ? Look.red : Look.ink)
+        }
+        .padding(.vertical, 6)
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(caption)
+    }
+
+    private var mac: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
                 Text(line.category)
@@ -603,7 +695,7 @@ private struct UnbudgetedLineRow: View {
     let line: UnbudgetedLine
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
+        AcrossRow(alignment: .firstTextBaseline) {
             Text(line.category)
                 .fontWeight(.semibold)
             Spacer()

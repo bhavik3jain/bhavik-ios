@@ -21,6 +21,7 @@ struct AskView: View {
 
     @Environment(\.financeAdvisor) private var advisor
     @Environment(\.financeAdvisorEnabled) private var isEnabled
+    @Environment(\.moduleLayout) private var layout
 
     @State private var question = ""
     @State private var asking: Task<Void, Never>?
@@ -43,7 +44,7 @@ struct AskView: View {
                     .textFieldStyle(.plain)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
-                    .background(.background.secondary, in: .rect(cornerRadius: 12))
+                    .modifier(AskCard())
                 Button {
                     ask(question)
                 } label: {
@@ -65,8 +66,9 @@ struct AskView: View {
                                 .font(.subheadline.weight(.medium))
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 5)
-                                .background(FinanceTrackerModule.accent.color.opacity(0.12), in: Capsule())
-                                .foregroundStyle(FinanceTrackerModule.accent.color)
+                                .frame(minHeight: layout == .sidebar ? nil : 44)
+                                .background(LayoutColor(phone: Look.card, mac: FinanceTrackerModule.accent.color.opacity(0.12)), in: Capsule())
+                                .foregroundStyle(.moduleAccent)
                         }
                         .buttonStyle(.plain)
                         .disabled(model.isAnswering)
@@ -147,7 +149,7 @@ private struct AnswerView: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.background.secondary, in: .rect(cornerRadius: 12))
+        .modifier(AskCard())
         .animation(.default, value: answer)
     }
 }
@@ -199,5 +201,18 @@ struct ChipFlow: Layout {
         }
         if !current.indices.isEmpty { rows.append(current) }
         return rows
+    }
+}
+
+/// Behind the question and its answer: a white card on the phone's grey page.
+private struct AskCard: ViewModifier {
+    @Environment(\.moduleLayout) private var layout
+
+    func body(content: Content) -> some View {
+        if layout == .sidebar {
+            content.background(.background.secondary, in: .rect(cornerRadius: 12))
+        } else {
+            content.background(Look.card, in: .rect(cornerRadius: 16, style: .continuous))
+        }
     }
 }

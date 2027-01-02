@@ -16,6 +16,7 @@ struct MealDesk {
     /// undo what somebody else changed while it was open.
     func apply(_ draft: MealSlotDraft, over original: MealSlotDraft, asOf now: Date = .now) {
         guard draft != original, draft.problem == nil else { return }
+        let name = MealText.trimmed(draft.name) ?? ""
         let entries = objects(SharedMealEntry.fetchRequest())
         for line in original.lines where !draft.lines.contains(where: { $0.id == line.id }) {
             delete(line.mealID.flatMap { entries[$0] })
@@ -40,9 +41,13 @@ struct MealDesk {
                 if line.savedTitle != before.savedTitle { entry.title = line.savedTitle }
                 if line.eaters.map(\.key) != before.eaters.map(\.key) { entry.eaters = line.eaters }
                 if line.notes != before.notes { entry.notes = line.notes.trimmingCharacters(in: .whitespacesAndNewlines) }
+                if line.savedPrep != before.savedPrep { entry.prep = line.savedPrep }
             } else if !line.isBlank {
                 order += 1
-                let entry = SharedMealEntry(day: draft.ref.day, slot: draft.ref.slot, planner: planner(), asOf: now)
+                let entry = SharedMealEntry(draft.ref, planner: planner(), asOf: now)
+                entry.slotName = name
+                entry.time = draft.time
+                entry.prep = line.savedPrep
                 entry.state = line.state
                 entry.title = line.savedTitle
                 entry.eaters = line.eaters
@@ -51,9 +56,55 @@ struct MealDesk {
                 keepID(of: entry)
             }
             if line.addsIdea, !line.savedTitle.isEmpty, ideas.idea(for: line.savedTitle) == nil {
-                insertIdeas([MealIdeaDraft(title: line.savedTitle)], asOf: now)
+                insertIdeas([MealIdeaDraft(title: line.savedTitle, prep: line.savedPrep.map { $0.copied() })], asOf: now)
             }
         }
+        // About the whole meal, so on every part of it.
+        let isRenamed = draft.ref.slot == .extra && draft.name != original.name
+        if isRenamed || draft.time != original.time {
+            for entry in meals(in: draft.ref) where isEditable(entry) {
+                if isRenamed, entry.slotName != name { entry.slotName = name }
+                if draft.time != original.time, entry.time != draft.time { entry.time = draft.time }
+            }
+        }
+        if draft.move.isMove { relocate(draft.move, keepsTime: draft.time != original.time) }
+        save()
+    }
+
+    /// Puts a meal on another day or in another meal of the day, from the week.
+    /// What's there already comes back in its place.
+    func move(_ move: MealMove) {
+        guard move.isMove else { return }
+        relocate(move)
+        save()
+    }
+
+    /// All of it or none: half of a swap would leave two dinners on one day.
+    ///
+    /// - Parameter keepsTime: someone has just set the time. Otherwise a time
+    ///   belongs to where it was set, except that a dinner moved to another
+    ///   day is still at eight.
+    private func relocate(_ move: MealMove, keepsTime: Bool = false) {
+        let (from, to) = (move.from, move.to)
+        let (moving, there) = (meals(in: from), meals(in: to))
+        guard !moving.isEmpty, (moving + there).allSatisfy(isEditable) else { return }
+        func plan(_ ref: MealSlotRef, _ entries: [SharedMealEntry]) -> MealSlotPlan {
+            MealSlotPlan(ref, meals: entries.compactMap(PlannedMeal.init), roster: MealRoster())
+        }
+        let (old, new) = (plan(from, moving), plan(to, there))
+        let time = keepsTime || (there.isEmpty && from.slot == to.slot) ? old.time : new.time
+        let name = to.slot == .extra ? (there.isEmpty ? old.name : new.name) : ""
+        for entry in moving { entry.move(to: to, name: name, time: time) }
+        for entry in there { entry.move(to: from, name: from.slot == .extra ? old.name : "", time: old.time) }
+    }
+
+    /// When the household eats. Only what was changed is written.
+    func setTimes(_ times: MealTimes, over original: MealTimes) {
+        guard times != original else { return }
+        let planner = planner()
+        if times.breakfast != original.breakfast { planner.breakfastMinute = times.breakfast }
+        if times.lunch != original.lunch { planner.lunchMinute = times.lunch }
+        if times.dinner != original.dinner { planner.dinnerMinute = times.dinner }
         save()
     }
 
@@ -61,7 +112,7 @@ struct MealDesk {
     /// nothing in it.
     func mark(_ ref: MealSlotRef, as state: MealState, asOf now: Date = .now) {
         guard state != .planned, meals(in: ref).isEmpty else { return }
-        let entry = SharedMealEntry(day: ref.day, slot: ref.slot, planner: planner(), asOf: now)
+        let entry = SharedMealEntry(ref, planner: planner(), asOf: now)
         entry.state = state
         entry.sortOrder = 1
         keepID(of: entry)
@@ -81,7 +132,10 @@ struct MealDesk {
         guard !copies.isEmpty else { return }
         let planner = planner()
         for copy in copies {
-            let entry = SharedMealEntry(day: copy.ref.day, slot: copy.ref.slot, planner: planner, asOf: now)
+            let entry = SharedMealEntry(copy.ref, planner: planner, asOf: now)
+            entry.slotName = copy.slotName
+            entry.time = copy.time
+            entry.prep = copy.prep
             entry.title = copy.title
             entry.state = copy.state
             entry.eaters = copy.eaters
@@ -108,7 +162,7 @@ struct MealDesk {
         var count = 0
         for suggestion in suggestions where suggestion.ref.day >= today {
             guard let title = MealText.trimmed(suggestion.title) else { continue }
-            let plan = MealSlotPlan(day: suggestion.ref.day, slot: suggestion.ref.slot, meals: meals, roster: roster)
+            let plan = MealSlotPlan(suggestion.ref, meals: meals, roster: roster)
             guard plan.isOpen else { continue }
             // "Not decided" becomes the meal: beside it, the slot would have
             // said both. One in a second plan of this person's own makes way
@@ -120,17 +174,19 @@ struct MealDesk {
             if let entry {
                 entry.title = title
                 entry.state = .planned
+                entry.prep = suggestion.prep.map { $0.copied() }
             } else {
                 let planner = home ?? planner()
                 home = planner
-                let entry = SharedMealEntry(day: suggestion.ref.day, slot: suggestion.ref.slot, planner: planner, asOf: now)
+                let entry = SharedMealEntry(suggestion.ref, planner: planner, asOf: now)
                 entry.title = title
+                entry.prep = suggestion.prep.map { $0.copied() }
                 entry.state = .planned
                 entry.sortOrder = 1
                 keepID(of: entry)
             }
             // Two for one slot would both have found it empty.
-            meals.removeAll { $0.day == suggestion.ref.day && $0.slot == suggestion.ref.slot && $0.eaters.isEmpty }
+            meals.removeAll { $0.ref == suggestion.ref && $0.eaters.isEmpty }
             meals.append(PlannedMeal(id: suggestion.ref.id, day: suggestion.ref.day, slot: suggestion.ref.slot, title: title))
             count += 1
         }
@@ -167,7 +223,10 @@ struct MealDesk {
         for eater in bringIn.people { insertPerson(eater, in: home, asOf: now) }
         insert(bringIn.ideas.map { MealIdeaDraft($0) }, in: home, after: home.ideas?.map(\.sortOrder).max() ?? 0, asOf: now)
         for meal in bringIn.meals {
-            let entry = SharedMealEntry(day: meal.day, slot: meal.slot, planner: home, asOf: now)
+            let entry = SharedMealEntry(meal.ref, planner: home, asOf: now)
+            entry.slotName = meal.slotName
+            entry.time = meal.time
+            entry.prep = meal.prep
             entry.title = meal.title
             entry.state = meal.state
             entry.eaters = meal.eaters
@@ -265,6 +324,9 @@ struct MealDesk {
         write(\.link, \.link)
         write(\.notes, \.notes)
         if draft.variants != original.variants { idea.variants = draft.variants }
+        if draft.prep.written != original.prep.written { idea.prep = draft.prep.written }
+        if draft.recipeKey != original.recipeKey, idea.recipeKey != draft.recipeKey { idea.recipeKey = draft.recipeKey }
+        write(\.recipeName, \.recipeName)
         save()
     }
 
@@ -286,7 +348,7 @@ struct MealDesk {
 
     private func meals(in ref: MealSlotRef) -> [SharedMealEntry] {
         objects(SharedMealEntry.fetchRequest(predicate: NSPredicate(format: "dayKey == %@", ref.day.key))).values
-            .filter { $0.slot == ref.slot }
+            .filter { $0.ref == ref }
     }
 
     private func delete(_ entry: SharedMealEntry?) {
@@ -323,6 +385,9 @@ struct MealDesk {
             idea.variants = draft.variants
             idea.link = MealText.trimmed(draft.link) ?? ""
             idea.notes = MealText.trimmed(draft.notes) ?? ""
+            idea.prep = draft.prep.written
+            idea.recipeKey = draft.recipeKey
+            idea.recipeName = MealText.trimmed(draft.recipeName) ?? ""
             idea.sortOrder = order
             keepID(of: idea)
         }

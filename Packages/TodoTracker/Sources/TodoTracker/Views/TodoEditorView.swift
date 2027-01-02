@@ -28,7 +28,7 @@ struct TodoEditorView: View {
     var body: some View {
         let isEditable = desk.isEditable(item)
         SheetStack {
-            Form {
+            ModuleForm {
                 Section {
                     TextField("To-do", text: $draft.title)
                     TextField("Notes", text: $draft.notes, axis: .vertical)
@@ -130,7 +130,7 @@ struct TodoDateSheet: View {
                     }
                 }
         }
-        .tint(TodoTrackerModule.accent.color)
+        .moduleTint()
         .frame(minWidth: 300, minHeight: 320)
         // Not `.medium`, which cut off a month's last week on a short screen.
         .presentationDetents([.height(540), .large])

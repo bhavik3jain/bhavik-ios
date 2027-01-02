@@ -18,7 +18,13 @@ struct ScheduleView: View {
     var body: some View {
         NavigationStack {
             Group {
-                if ready.isEmpty && upcoming.isEmpty {
+                if ready.isEmpty, upcoming.isEmpty, layout == .tabs {
+                    // A scroll view, so the pull below reaches it: a new
+                    // season is exactly what an empty Up Next is waiting for.
+                    CardPage {
+                        EmptyStateCard("All caught up", message: "Episodes you haven't watched yet, and the next ones due to air, show up here.")
+                    }
+                } else if ready.isEmpty && upcoming.isEmpty {
                     ContentUnavailableView(
                         "Nothing queued",
                         systemImage: "calendar",
@@ -28,7 +34,15 @@ struct ScheduleView: View {
                     // what an empty Up Next is waiting for.
                     .scrollsForRefresh()
                 } else {
-                    List {
+                    ModuleList {
+                        if layout == .tabs, !ready.isEmpty {
+                            Section {
+                                ReadyCard(ready: ready.count, upcoming: upcoming.count)
+                                    .listRowInsets(EdgeInsets())
+                                    .listRowBackground(Color.clear)
+                            }
+                        }
+
                         if !upcoming.isEmpty, !alerts.preferences.isEnabled, !alerts.preferences.hasDismissedOffer {
                             Section {
                                 EpisodeAlertOfferCard()
@@ -43,7 +57,9 @@ struct ScheduleView: View {
                             } header: {
                                 Text("Ready to watch")
                             } footer: {
-                                Text("^[\(ready.count) episode](inflect: true) aired and waiting.")
+                                if layout == .sidebar {
+                                    Text("^[\(ready.count) episode](inflect: true) aired and waiting.")
+                                }
                             }
                         }
 
@@ -55,12 +71,14 @@ struct ScheduleView: View {
                             }
                         }
                     }
+                    .phonePage()
                 }
             }
             // Newly announced episodes and moved air dates from TMDB, for the
             // shows due a look (`TVEpisodeRefresher`), then the alerts.
             .refreshable { await TVEpisodeAlerts.refreshAndReschedule(context: modelContext, syncMonitor: syncMonitor) }
             .navigationTitle("Up Next")
+            .moduleScreen()
             // Its alerts card sends people to TV Settings for the time and
             // the shows, and Settings stopped being a tab when Lists came.
             .toolbar { TVSettingsToolbarLink(layout: layout) }
@@ -68,11 +86,54 @@ struct ScheduleView: View {
     }
 }
 
+/// How much there is to watch, on the phone's navy card.
+private struct ReadyCard: View {
+    let ready: Int
+    let upcoming: Int
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("\(counted(ready, "episode")) to watch")
+                .lookFont(28, .semibold, tracking: -0.7, relativeTo: .title)
+                .foregroundStyle(Look.Tone.navy.ink)
+            if upcoming > 0 {
+                Text("\(upcoming) more coming up")
+                    .lookFont(15, relativeTo: .subheadline)
+                    .foregroundStyle(Look.Tone.navy.secondary)
+            }
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .navyCard()
+        .accessibilityElement(children: .combine)
+    }
+}
+
 private struct ScheduleRow: View {
     let item: ScheduledEpisode
     let isAired: Bool
+    @Environment(\.moduleLayout) private var layout
 
     var body: some View {
+        if layout == .tabs {
+            HStack(spacing: 14) {
+                PosterView(path: item.posterPath, width: 40)
+                RowText(item.showName, detail: "\(item.code)\(item.episodeName.isEmpty ? "" : " · \(item.episodeName)")")
+                if let airDate = item.airDate {
+                    Text(airDate, format: .dateTime.month().day())
+                        .lookFont(15, relativeTo: .subheadline)
+                        .foregroundStyle(Look.secondary)
+                        .monospacedDigit()
+                }
+            }
+            .padding(.vertical, 2)
+            .accessibilityElement(children: .combine)
+        } else {
+            sidebarRow
+        }
+    }
+
+    private var sidebarRow: some View {
         HStack(spacing: 12) {
             PosterView(path: item.posterPath, width: 38)
 
@@ -89,7 +150,7 @@ private struct ScheduleRow: View {
             if let airDate = item.airDate {
                 Text(airDate, format: .dateTime.month().day())
                     .font(.caption)
-                    .foregroundStyle(isAired ? TVTrackerModule.accent.color : .secondary)
+                    .foregroundStyle(isAired ? AnyShapeStyle(.moduleAccent) : AnyShapeStyle(.secondary))
                     .monospacedDigit()
             }
         }

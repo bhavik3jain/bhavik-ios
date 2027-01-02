@@ -15,95 +15,44 @@ struct WorkoutsListView: View {
 
     var body: some View {
         NavigationStack {
-            // Starting a workout sits above the list rather than in it: it is
-            // the reason for the screen, and a list row would put a grouped
-            // background behind a control that is meant to float.
             Group {
-            if layout == .sidebar {
-                MacWorkoutsView(
-                    routines: routines,
-                    sessions: pastSessions,
-                    start: startSession(from:),
-                    open: { openedSession = $0 },
-                    deleteRoutine: { modelContext.delete($0) },
-                    deleteSession: { modelContext.delete($0) }
-                )
-            } else {
-            VStack(spacing: 12) {
-                Button {
-                    startEmptyWorkout()
-                } label: {
-                    Label("Start Empty Workout", systemImage: "plus.circle.fill")
-                        .fontWeight(.semibold)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 4)
+                if layout == .sidebar {
+                    MacWorkoutsView(
+                        routines: routines,
+                        sessions: pastSessions,
+                        start: startSession(from:),
+                        open: { openedSession = $0 },
+                        deleteRoutine: { modelContext.delete($0) },
+                        deleteSession: { modelContext.delete($0) }
+                    )
+                } else {
+                    phone
                 }
-                .primaryActionStyle(tint: GymTrackerModule.accent.color)
-                .padding(.horizontal)
-
-                List {
-                Section("Routines") {
-                    ForEach(routines) { routine in
-                        Button {
-                            startSession(from: routine)
-                        } label: {
-                            HStack {
-                                Text(routine.name)
-                                    .foregroundStyle(.primary)
-                                Spacer()
-                                Text("^[\(routine.orderedExercises.count) exercise](inflect: true)")
-                                    .foregroundStyle(.secondary)
-                                    .font(.footnote)
-                            }
-                        }
-                    }
-                    .onDelete(perform: deleteRoutines)
-
-                    Button {
-                        showingNewRoutine = true
-                    } label: {
-                        Label("New Routine", systemImage: "plus")
-                    }
-                }
-
-                if !pastSessions.isEmpty {
-                    Section("History") {
-                        ForEach(pastSessions.prefix(20)) { session in
-                            NavigationLink {
-                                SessionSummaryView(session: session)
-                            } label: {
-                                HStack {
-                                    Text(session.name)
-                                    Spacer()
-                                    Text(session.startedAt, format: .dateTime.month().day())
-                                        .foregroundStyle(.secondary)
-                                        .font(.footnote)
-                                }
-                            }
-                        }
-                        .onDelete(perform: deleteSessions)
-                    }
-                }
-                }
-            }
-            }
             }
             .navigationTitle("Workouts")
+            .moduleScreen()
             .navigationDestination(item: $openedSession) { SessionSummaryView(session: $0) }
             .toolbar {
                 if layout == .sidebar {
-                    ToolbarItem(placement: .primaryAction) {
+                    BarItem {
                         Button("New Routine", systemImage: "list.bullet.rectangle") { showingNewRoutine = true }
                     }
-                    ToolbarItem(placement: .primaryAction) {
+                    BarItem {
                         Button {
                             startEmptyWorkout()
                         } label: {
                             Label("Start Workout", systemImage: "play.fill")
                                 .labelStyle(.titleAndIcon)
                         }
-                        .buttonStyle(.borderedProminent)
+                        .moduleProminentAction()
                         .tint(GymTrackerModule.accent.color)
+                    }
+                } else {
+                    BarItem {
+                        Menu("Add", systemImage: "plus") {
+                            Button("Start Empty Workout", systemImage: "play", action: startEmptyWorkout)
+                            Button("New Routine", systemImage: "list.bullet.rectangle") { showingNewRoutine = true }
+                        }
                     }
                 }
             }
@@ -116,26 +65,66 @@ struct WorkoutsListView: View {
         }
     }
 
+    private var phone: some View {
+        CardPage {
+            if let last = pastSessions.first {
+                HomeTileView(GymTrackerModule.homeTile(sessions: pastSessions, asOf: .now), size: .top, name: last.name) { _ in openedSession = last }
+            }
+
+            // Starting one is the reason for the screen, so it comes before
+            // what's been done.
+            CardGroup("Start a workout") {
+                ForEach(routines) { routine in
+                    Button { startSession(from: routine) } label: {
+                        LookRow(routine.name, systemImage: "play", value: counted(routine.orderedExercises.count, "exercise"), showsChevron: false)
+                    }
+                    .buttonStyle(.plain)
+                    .contextMenu {
+                        Button("Start", systemImage: "play") { startSession(from: routine) }
+                        Button("Delete Routine", systemImage: "trash", role: .destructive) { modelContext.delete(routine) }
+                    }
+                    .swipeActions {
+                        Button("Delete", systemImage: "trash", role: .destructive) { modelContext.delete(routine) }
+                    }
+                }
+                Button(action: startEmptyWorkout) {
+                    LookRow("Empty workout", systemImage: "play", showsChevron: false)
+                }
+                .buttonStyle(.plain)
+                Button { showingNewRoutine = true } label: {
+                    LookRow("New routine", systemImage: "plus", showsChevron: false)
+                }
+                .buttonStyle(.plain)
+            }
+
+            if !pastSessions.isEmpty {
+                CardGroup("History") {
+                    ForEach(pastSessions.prefix(20)) { session in
+                        Button { openedSession = session } label: {
+                            LookRow(session.name.isEmpty ? "Workout" : session.name, value: session.startedAt.formatted(.dateTime.month(.abbreviated).day()))
+                        }
+                        .buttonStyle(.plain)
+                        // The cascade takes the workout's sets with it, so
+                        // Progress and an exercise's best set stop counting
+                        // them; its routine stays.
+                        .contextMenu {
+                            Button("Open", systemImage: "arrow.up.forward.app") { openedSession = session }
+                            Button("Delete Workout", systemImage: "trash", role: .destructive) { modelContext.delete(session) }
+                        }
+                        .swipeActions {
+                            Button("Delete", systemImage: "trash", role: .destructive) { modelContext.delete(session) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private func startEmptyWorkout() {
         activeSession = WorkoutSession.startEmpty(in: modelContext)
     }
 
     private func startSession(from routine: Routine) {
         activeSession = WorkoutSession.start(from: routine, in: modelContext)
-    }
-
-    private func deleteRoutines(at offsets: IndexSet) {
-        for index in offsets {
-            modelContext.delete(routines[index])
-        }
-    }
-
-    /// History lists the newest 20, a prefix, so its offsets index `pastSessions`
-    /// directly. The cascade takes the workout's sets with it, so Progress and an
-    /// exercise's best set stop counting them; its routine stays.
-    private func deleteSessions(at offsets: IndexSet) {
-        for index in offsets {
-            modelContext.delete(pastSessions[index])
-        }
     }
 }

@@ -25,16 +25,21 @@ public enum ParcelTrackerModule {
         [Parcel.self, ParcelEvent.self]
     }
 
-    /// `section` is the Mac sidebar's selection, which picks the section in
-    /// place of a tab bar; leave it nil on the phone.
-    @MainActor
     /// Orders' settings on their own, for the Mac's Settings window — see
     /// `ModuleSection.isSettings`.
+    @MainActor
     public static func settingsView() -> some View {
         ParcelSettingsView()
             .tint(accent.color)
+            // Only the Mac's Settings window shows this, and it's outside the
+            // split view that says so: left at the default, it took the
+            // phone's look.
+            .environment(\.moduleLayout, .sidebar)
     }
 
+    /// `section` is the Mac sidebar's selection, which picks the section in
+    /// place of the section pill; leave it nil on the phone.
+    @MainActor
     public static func rootView(section: Binding<String>? = nil) -> some View {
         ParcelRootView(section: section)
     }

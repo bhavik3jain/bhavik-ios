@@ -29,7 +29,7 @@ struct WinnerPicker: View {
 
     var body: some View {
         SheetStack {
-            Form {
+            ModuleForm {
                 Section {
                     ForEach(people, id: \.id) { person in
                         let isPicked = picked.contains(person.id)
@@ -43,7 +43,7 @@ struct WinnerPicker: View {
                                 if isPicked {
                                     Image(systemName: "checkmark")
                                         .fontWeight(.semibold)
-                                        .foregroundStyle(FantasyTrackerModule.accent.color)
+                                        .foregroundStyle(.moduleAccent)
                                 }
                             }
                             .contentShape(.rect)
@@ -72,7 +72,7 @@ struct WinnerPicker: View {
             }
             .interactiveDismissDisabled(picked != original)
         }
-        .tint(FantasyTrackerModule.accent.color)
+        .moduleTint()
         .presentationDetents([.medium, .large])
     }
 

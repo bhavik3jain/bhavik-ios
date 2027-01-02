@@ -45,7 +45,7 @@ struct ResolveItemView: View {
 
     var body: some View {
         SheetStack {
-            Form {
+            ModuleForm {
                 Section {
                     Text(item.displayName).font(.headline)
                     Text(item.detail).font(.subheadline).foregroundStyle(.secondary)
@@ -69,6 +69,7 @@ struct ResolveItemView: View {
                     Text("Removes it from the list. Nothing in your library changes.")
                 }
             }
+            .phonePage()
             .navigationTitle(drilled == nil ? "Resolve" : "Pick Episode")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -157,7 +158,7 @@ struct ResolveItemView: View {
         if let errorMessage {
             Section {
                 Label(errorMessage, systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(.moduleWarning)
             }
         }
 

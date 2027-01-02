@@ -90,6 +90,8 @@ struct TripTaskBoard: Equatable, Sendable {
         open.isEmpty ? "Everything arranged" : "\(open.count) left to arrange"
     }
 
+    var progress: LookProgress { LookProgress(done: done.count, total: done.count + open.count) }
+
     func overdueCount(on today: TripDay) -> Int { open.count { $0.isOverdue(on: today) } }
 }
 

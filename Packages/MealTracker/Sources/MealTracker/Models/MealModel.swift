@@ -40,6 +40,9 @@ public enum MealModel {
         planner.properties = [
             attribute("name", .stringAttributeType, default: SharedMealPlanner.defaultName),
             attribute("createdAt", .dateAttributeType, default: Date.now),
+            attribute("breakfastMinute", .integer64AttributeType, default: MealTimes.breakfastDefault),
+            attribute("lunchMinute", .integer64AttributeType, default: MealTimes.lunchDefault),
+            attribute("dinnerMinute", .integer64AttributeType, default: MealTimes.dinnerDefault),
         ]
         person.properties = [
             attribute("personKey", .stringAttributeType, default: ""),
@@ -58,6 +61,11 @@ public enum MealModel {
             attribute("notes", .stringAttributeType, default: ""),
             attribute("sortOrder", .doubleAttributeType, default: 0.0),
             attribute("createdAt", .dateAttributeType, default: Date.now),
+            attribute("slotKey", .stringAttributeType, default: ""),
+            attribute("slotName", .stringAttributeType, default: ""),
+            attribute("timeMinute", .integer64AttributeType, default: MealTimes.unset),
+            // Likewise on the record: see `PrepStep`.
+            attribute("prepEncoded", .stringAttributeType, default: ""),
         ]
         idea.properties = [
             attribute("title", .stringAttributeType, default: ""),
@@ -68,6 +76,9 @@ public enum MealModel {
             attribute("notes", .stringAttributeType, default: ""),
             attribute("sortOrder", .doubleAttributeType, default: 0.0),
             attribute("createdAt", .dateAttributeType, default: Date.now),
+            attribute("prepEncoded", .stringAttributeType, default: ""),
+            attribute("recipeKey", .stringAttributeType, default: ""),
+            attribute("recipeName", .stringAttributeType, default: ""),
         ]
 
         // Both sides carry `inverseRelationship` — Core Data throws "no

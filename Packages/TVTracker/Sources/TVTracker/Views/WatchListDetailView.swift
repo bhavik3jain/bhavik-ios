@@ -11,6 +11,7 @@ struct WatchListDetailView: View {
     @Environment(\.managedObjectContext) private var context
     @Environment(\.tvListPersistentContainer) private var container
     @Environment(\.presentShareSheet) private var presentShareSheet
+    @Environment(\.moduleLayout) private var layout
     /// This person's own library — SwiftData, never shared — for "In your
     /// library" and "Add to My Library".
     @Environment(\.modelContext) private var libraryContext
@@ -62,6 +63,7 @@ struct WatchListDetailView: View {
         listBody
             .readableWidthInSidebar()
             .refreshesFromCloud()
+            .phonePage()
             .navigationTitle(list.displayName)
             .moduleSubtitle(list.countsLine)
             .navigationBarTitleDisplayMode(.inline)
@@ -81,7 +83,7 @@ struct WatchListDetailView: View {
         let move: ((IndexSet, Int) -> Void)? = canEdit && order == .custom ? { moveToWatch(from: $0, to: $1) } : nil
         let deleteToWatch: ((IndexSet) -> Void)? = canEdit ? { remove(toWatch, at: $0) } : nil
         let deleteWatched: ((IndexSet) -> Void)? = canEdit ? { remove(watched, at: $0) } : nil
-        return List {
+        return ModuleList {
             Section {
                 if items.isEmpty {
                     Text(canEdit
@@ -124,10 +126,12 @@ struct WatchListDetailView: View {
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
         let canEdit = canEdit
-        ToolbarItemGroup(placement: .primaryAction) {
+        BarItem {
             if canEdit && order == .custom && toWatch.count > 1 {
                 EditButton()
             }
+        }
+        BarItem {
             if canEdit {
                 Button {
                     showingAdd = true
@@ -136,6 +140,8 @@ struct WatchListDetailView: View {
                 }
                 .accessibilityLabel("Add to list")
             }
+        }
+        BarItem {
             Menu {
                 Picker("Order", selection: $orderRaw) {
                     ForEach(WatchListOrder.allCases) { order in
@@ -155,7 +161,7 @@ struct WatchListDetailView: View {
                     }
                 }
             } label: {
-                Image(systemName: "ellipsis.circle")
+                Image(systemName: layout.moreSymbol)
             }
             .accessibilityLabel("List options")
         }
@@ -226,7 +232,7 @@ private extension WatchListDetailView {
                 Button(item.isWatched ? "To Watch" : "Watched", systemImage: item.isWatched ? "arrow.uturn.backward" : "checkmark") {
                     toggleWatched(item)
                 }
-                .tint(TVTrackerModule.accent.color)
+                .moduleTint()
             }
         }
         .contextMenu {
@@ -294,12 +300,22 @@ struct WatchListItemRow: View {
     let inLibrary: Bool
     let canEdit: Bool
     let toggleWatched: () -> Void
+    @Environment(\.moduleLayout) private var layout
+
+    private var phoneDetail: String {
+        let line = WatchListItemText.detailLine(kind: item.kindLine, addedByName: item.addedByName)
+        return inLibrary ? "\(line) · In your library" : line
+    }
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: layout == .tabs ? 14 : 10) {
             Button(action: toggleWatched) {
-                Image(systemName: item.isWatched ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(item.isWatched ? TVTrackerModule.accent.color : .secondary)
+                if layout == .tabs {
+                    TickImage(isOn: item.isWatched)
+                } else {
+                    Image(systemName: item.isWatched ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(item.isWatched ? TVTrackerModule.accent.color : .secondary)
+                }
             }
             // Borderless, or the whole row's tap goes to this button and the
             // link never opens.
@@ -309,28 +325,36 @@ struct WatchListItemRow: View {
 
             PosterView(path: item.posterPath, width: 40)
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(item.title)
-                    .font(.subheadline)
-                    .fontWeight(.medium)
-                    .foregroundStyle(.primary)
-                Text(WatchListItemText.detailLine(kind: item.kindLine, addedByName: item.addedByName))
+            if layout == .tabs {
+                RowText(item.title, detail: [phoneDetail, item.note.trimmingCharacters(in: .whitespacesAndNewlines)].filter { !$0.isEmpty }.joined(separator: "\n"))
+            } else {
+                sidebarText
+                Spacer(minLength: 0)
+            }
+        }
+    }
+
+    private var sidebarText: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(item.title)
+                .font(.subheadline)
+                .fontWeight(.medium)
+                .foregroundStyle(.primary)
+            Text(WatchListItemText.detailLine(kind: item.kindLine, addedByName: item.addedByName))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            let note = item.note.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !note.isEmpty {
+                Text(note)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                let note = item.note.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !note.isEmpty {
-                    Text(note)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                }
-                if inLibrary {
-                    Label("In your library", systemImage: "checkmark")
-                        .font(.caption2)
-                        .foregroundStyle(TVTrackerModule.accent.color)
-                }
+                    .lineLimit(2)
             }
-            Spacer(minLength: 0)
+            if inLibrary {
+                Label("In your library", systemImage: "checkmark")
+                    .font(.caption2)
+                    .foregroundStyle(.moduleAccent)
+            }
         }
     }
 }
@@ -355,11 +379,12 @@ struct WatchListNoteEditor: View {
 
     var body: some View {
         SheetStack {
-            Form {
+            ModuleForm {
                 TextField(prompt, text: $text, axis: .vertical)
                     .lineLimit(3...10)
                     .focused($focused)
             }
+            .phonePage()
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

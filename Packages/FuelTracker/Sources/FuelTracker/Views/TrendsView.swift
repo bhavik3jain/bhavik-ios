@@ -1,4 +1,5 @@
 import Charts
+import Core
 import SwiftUI
 
 struct TrendsView: View {
@@ -6,6 +7,10 @@ struct TrendsView: View {
     let summary: VehicleSummary?
     let summaries: [VehicleSummary]
     let perform: (VehicleChipAction, VehicleSummary) -> Void
+    let openGarage: () -> Void
+
+    @Environment(\.moduleLayout) private var layout
+    private var lineColor: Color { layout == .tabs ? Look.blue : FuelTrackerModule.accent.color }
 
     private var points: [MPGPoint] {
         FuelStatistics.mpgPoints(for: vehicle?.orderedFillUps ?? [])
@@ -48,7 +53,15 @@ struct TrendsView: View {
     var body: some View {
         NavigationStack {
             Group {
-                if vehicle == nil {
+                if layout == .tabs, points.isEmpty {
+                    CardPage {
+                        if vehicle == nil {
+                            EmptyStateCard("No cars yet", message: "Add a car, or bring one in from a Fuelly export.", button: "Open Garage", action: openGarage)
+                        } else {
+                            EmptyStateCard("Not enough to go on yet", message: "Log two full tanks to see what the car gets to the gallon over time.")
+                        }
+                    }
+                } else if vehicle == nil {
                     // Distinct from "not enough data": with no vehicle at all
                     // the old copy told you to log fill-ups against nothing.
                     ContentUnavailableView(
@@ -63,7 +76,7 @@ struct TrendsView: View {
                         description: Text("Log at least two full fill-ups to see fuel economy over time.")
                     )
                 } else {
-                    List {
+                    ModuleList {
                         Section("MPG over time") {
                             // Plotted against distance travelled rather than date: exported
                             // logs occasionally carry a mistyped year, which would send a
@@ -73,7 +86,7 @@ struct TrendsView: View {
                                     x: .value("Odometer", point.odometer),
                                     y: .value("MPG", point.mpg)
                                 )
-                                .foregroundStyle(FuelTrackerModule.accent.color)
+                                .foregroundStyle(lineColor)
                                 .interpolationMethod(.monotone)
 
                                 if let average = summary?.averageMPG {
@@ -96,7 +109,7 @@ struct TrendsView: View {
                                         x: .value("Month", item.month, unit: .month),
                                         y: .value("Spend", item.total)
                                     )
-                                    .foregroundStyle(FuelTrackerModule.accent.color)
+                                    .foregroundStyle(lineColor)
                                 }
                                 .frame(height: 180)
                                 .padding(.vertical, 8)
@@ -126,12 +139,14 @@ struct TrendsView: View {
                             }
                         }
                     }
+                    .phonePage()
                 }
             }
             // Named after the vehicle: this screen drew one car's charts under a
             // flat "Trends" title, with no picker and nothing saying whose data
             // it was.
             .navigationTitle(summary?.name ?? "Trends")
+            .moduleScreen()
             .vehicleSwitcher(summaries: summaries, selectedID: summary?.id, perform: perform)
         }
     }
@@ -140,8 +155,25 @@ struct TrendsView: View {
 private struct TankRow: View {
     let label: String
     let point: MPGPoint
+    @Environment(\.moduleLayout) private var layout
 
     var body: some View {
+        if layout == .tabs {
+            HStack(spacing: 12) {
+                RowText(label, detail: "\(point.date.formatted(.dateTime.month(.abbreviated).day().year())) · \(point.miles) mi")
+                Text("\(point.mpg.formatted(.number.precision(.fractionLength(1)))) mpg")
+                    .lookFont(17, .semibold, tracking: -0.2)
+                    .monospacedDigit()
+                    .foregroundStyle(Look.ink)
+            }
+            .padding(.vertical, 4)
+            .accessibilityElement(children: .combine)
+        } else {
+            sidebarRow
+        }
+    }
+
+    private var sidebarRow: some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text(label)

@@ -1,3 +1,4 @@
+import Core
 import CoreData
 import Foundation
 
@@ -18,12 +19,15 @@ struct RecipeDraft: Equatable {
     var corrections: RecipeCorrections
     /// The person said the note is the same dish written down twice.
     var isTwoWays = false
+    /// What to do ahead of cooking it. The recipe's and not the way's.
+    var prep: [PrepStep]
 
     private let startingName: String
     private var startingNote: String
     private let startingCorrections: RecipeCorrections
+    private let startingPrep: [PrepStep]
 
-    init(_ subject: Subject, name: String = "", note: String = "", corrections: RecipeCorrections = RecipeCorrections()) {
+    init(_ subject: Subject, name: String = "", note: String = "", corrections: RecipeCorrections = RecipeCorrections(), prep: [PrepStep] = []) {
         self.subject = subject
         self.name = name
         self.note = note
@@ -31,6 +35,8 @@ struct RecipeDraft: Equatable {
         startingName = name
         startingNote = note
         startingCorrections = corrections
+        self.prep = prep
+        startingPrep = prep
     }
 
     // MARK: - What it comes to
@@ -54,7 +60,7 @@ struct RecipeDraft: Equatable {
     var notes: [String] { isTwoWays ? offeredWays ?? [written] : [written] }
 
     var hasChanges: Bool {
-        name != startingName || note != startingNote || corrections != startingCorrections || isTwoWays
+        name != startingName || note != startingNote || corrections != startingCorrections || isTwoWays || prep != startingPrep
     }
 
     var canSave: Bool {
@@ -63,6 +69,15 @@ struct RecipeDraft: Equatable {
         case .newRecipe: return hasNote || !title.isEmpty
         case .edit: return !title.isEmpty
         case .anotherWay: return hasNote
+        }
+    }
+
+    /// What the note says has to start the night before, as steps to add: only
+    /// ever offered, since what it says may not be how this household does it.
+    /// Nothing that's there already in other words.
+    func suggestedPrep(from lines: [String]) -> [PrepStep] {
+        PrepStep.suggested(fromNightBefore: lines).filter { suggested in
+            !prep.contains { $0.timing == suggested.timing && ($0.isSaid(in: suggested.title) || $0.isSame(as: suggested)) }
         }
     }
 
@@ -123,6 +138,10 @@ struct RecipeDraft: Equatable {
         let target = recipe ?? SharedRecipe(name: title, cookbook: cookbook(), asOf: now)
         if subject == .edit, target.name != title {
             target.name = title
+            target.updatedAt = now
+        }
+        if subject != .anotherWay, prep != startingPrep {
+            target.prep = prep.written
             target.updatedAt = now
         }
         let notes = notes

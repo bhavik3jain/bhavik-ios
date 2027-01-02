@@ -22,7 +22,7 @@ public struct MonthProgress: Equatable, Sendable {
 /// balance at zero to be filled in again.
 public enum MonthRollover {
     /// Makes the month after `previous`: a zero balance, not yet edited, for
-    /// every open non-card account, plus both metal prices and every budget
+    /// every open non-card account and every open points account, plus both metal prices and every budget
     /// copied over. Gold and silver keep their value — that's weight times
     /// price, and the weights don't change month to month.
     ///
@@ -48,6 +48,7 @@ public enum MonthRollover {
         for budget in previous.sortedBudgets {
             _ = SharedFinanceBudget(category: budget.category, limit: budget.limit, month: month)
         }
+        startPoints(in: month, household: household)
         return month
     }
 
@@ -61,6 +62,7 @@ public enum MonthRollover {
         for account in household.sortedAccounts where !account.isArchived && account.category.hasMonthlyBalance {
             _ = SharedFinanceBalance(account: account, month: month, amount: 0, edited: false)
         }
+        startPoints(in: month, household: household)
         return month
     }
 
@@ -105,6 +107,7 @@ public enum MonthRollover {
     /// two prices. A price counts as updated once it differs from last
     /// month's — or, in a first month, once it's been set at all. Live
     /// prices (`MetalPriceFeed`) count as updated: nothing is left to type.
+    /// Money only; points are counted beside it, in `checklist(of:live:)`.
     public static func progress(of month: SharedFinanceMonth, live: MetalPrices? = nil) -> MonthProgress {
         let balances = (month.balances ?? []).filter { $0.account?.category.hasMonthlyBalance ?? false }
         let previous = month.previousMonth

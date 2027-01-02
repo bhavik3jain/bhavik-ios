@@ -41,7 +41,7 @@ private func cloudKitError(_ code: CKError.Code, _ info: [String: Any] = [:]) ->
 }
 
 private let everyMessage: [ShareAcceptMessage] = [
-    .ownShare(tracker: "Trips"), .madeByOlderVersion, .noStore(tracker: "Trips"),
+    .ownShare(tracker: "Trips"), .madeByOlderVersion, .noStore(tracker: "Trips"), .retired(tracker: "Points", nowIn: "Finance"),
     .failed(.stuckStore, tracker: "Trips"), .failed(.offline, tracker: "Trips"), .failed(.noAccount, tracker: "Trips"),
     .failed(.notAvailable, tracker: "Trips"), .failed(.other, tracker: "Trips"),
     .downloading(tracker: "Trips"), .added(tracker: "Trips"),

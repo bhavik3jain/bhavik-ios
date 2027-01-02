@@ -172,14 +172,16 @@ private struct ReportReviewHost<Content: View>: View {
 
 // MARK: - Shared pieces
 
-/// The review's purple: the sparkle, "Try in…", "Writing…".
+/// The review's colours: purple on the Mac for the sparkle, "Try in…" and
+/// "Writing…"; the phone's own blue, green and red.
 enum ReviewStyle {
-    static let intelligence = Color(red: 0.43, green: 0.25, blue: 0.82)
-    static let watch = Color.orange
+    static let intelligence = LayoutColor(phone: Look.blue, mac: Color(red: 0.43, green: 0.25, blue: 0.82))
+    /// Something to watch isn't yet bad, so it isn't red.
+    static let watch = LayoutColor(phone: Look.ink, mac: .orange)
 
-    static func color(for group: ReportReview.Group) -> Color {
+    static func color(for group: ReportReview.Group) -> LayoutColor {
         switch group {
-        case .wentWell: FinanceTrackerModule.accent.color
+        case .wentWell: LayoutColor(phone: Look.green, mac: FinanceTrackerModule.accent.color)
         case .watch: watch
         case .tryNext: intelligence
         }
@@ -278,7 +280,7 @@ struct ReviewItemRow: View {
                         .font(compact ? .callout.weight(.semibold) : .subheadline.weight(.semibold))
                     }
                     .buttonStyle(.borderless)
-                    .tint(FinanceTrackerModule.accent.color)
+                    .moduleTint()
                 }
             }
         }
@@ -371,6 +373,7 @@ private struct ReviewSheetContent: View {
     let filter: OwnerFilter?
     let onOpenReport: (() -> Void)?
 
+    @Environment(\.moduleLayout) private var layout
     @Environment(\.dismiss) private var dismiss
     @Environment(\.financeAdvisor) private var advisor
     @Environment(\.financeAdvisorEnabled) private var isEnabled
@@ -389,7 +392,7 @@ private struct ReviewSheetContent: View {
         // headline, the groups and "Open Full Report" together. It is still a
         // NavigationStack, so the fixes and Ask push as before.
         SheetStack {
-            List {
+            ModuleList {
                 Section {
                     if let headline = display.headline {
                         Text(headline)
@@ -407,6 +410,7 @@ private struct ReviewSheetContent: View {
                 }
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 4, trailing: 20))
+                .listRowSeparator(layout == .tabs ? .hidden : .automatic)
 
                 ForEach(display.groups, id: \.self) { group in
                     Section(display.review.title(for: group)) {
@@ -423,7 +427,7 @@ private struct ReviewSheetContent: View {
                 if display.review.allItems.isEmpty, !display.isWriting {
                     Section {
                         Label("Nothing else stood out", systemImage: "checkmark.circle")
-                            .foregroundStyle(FinanceTrackerModule.accent.color)
+                            .foregroundStyle(.moduleAccent)
                     }
                 }
 
@@ -459,7 +463,7 @@ private struct ReviewSheetContent: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 6)
                 }
-                .primaryActionStyle(tint: FinanceTrackerModule.accent.color)
+                .modulePrimaryAction()
                 .controlSize(.large)
                 .padding(.horizontal, 16)
                 .padding(.bottom, 8)
@@ -482,7 +486,7 @@ private struct ReviewSheetContent: View {
                         .foregroundStyle(.secondary)
                     }
                 }
-                ToolbarItem(placement: .cancellationAction) {
+                BarItem(.cancellationAction) {
                     Button {
                         dismiss()
                     } label: {
@@ -490,7 +494,7 @@ private struct ReviewSheetContent: View {
                     }
                 }
                 if availability == .available {
-                    ToolbarItem(placement: .primaryAction) {
+                    BarItem {
                         Button {
                             writeAgain()
                         } label: {
@@ -504,7 +508,7 @@ private struct ReviewSheetContent: View {
             .reportFixDestinations($route, pushes: true)
         }
         .presentsReport($report)
-        .tint(FinanceTrackerModule.accent.color)
+        .moduleTint()
     }
 
     private func open(_ fix: ReportFix) {
@@ -559,6 +563,7 @@ private struct AskScreen: View {
                 .padding(20)
                 .readableWidthInSidebar()
         }
+        .phonePage()
         .navigationTitle("Ask about \(model.scope.shortTitle)")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -674,7 +679,7 @@ private struct ReviewPanelContent: View {
         }
         .animation(.default, value: display.review)
         .reportFixDestinations($route, pushes: false)
-        .tint(FinanceTrackerModule.accent.color)
+        .moduleTint()
     }
 
     private func open(_ fix: ReportFix) {

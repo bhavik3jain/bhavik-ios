@@ -4,8 +4,8 @@ import Foundation
 /// timers and reminders alone.
 ///
 /// iOS holds 64 for the whole app and drops the furthest silently. Finance's
-/// month reminder has 12 of them and TV's episode alerts up to 40, so Recipes
-/// takes eight: the night-before reminders first, since nothing else will say
+/// month reminder has 12 of them, TV's episode alerts up to 25 and Meals' prep
+/// reminders up to 16, so Recipes takes eight: the night-before reminders first, since nothing else will say
 /// them, then the soonest rings.
 public enum RecipeAlertPlanner {
     public static let timerPrefix = "recipes.timer."

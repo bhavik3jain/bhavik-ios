@@ -5,6 +5,7 @@ import SwiftUI
 struct ShowDetailView: View {
     @Bindable var show: Show
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.moduleLayout) private var layout
     @State private var showingAddEpisode = false
     /// Seasons opened or closed by hand on this visit. Unset, a season is
     /// open until every aired episode is watched, then closed: a show many
@@ -18,54 +19,8 @@ struct ShowDetailView: View {
     }
 
     var body: some View {
-        List {
-            Section {
-                HStack(alignment: .top, spacing: 14) {
-                    PosterView(path: show.posterPath, width: 76)
-
-                    VStack(alignment: .leading, spacing: 8) {
-                        if show.episodeCount > 0 {
-                            HStack {
-                                Text("\(show.watchedCount) of \(show.episodeCount) watched")
-                                    .font(.subheadline)
-                                Spacer()
-                                Text(show.progress, format: .percent.precision(.fractionLength(0)))
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-                                    .monospacedDigit()
-                            }
-                            ProgressView(value: show.progress)
-                                .tint(TVTrackerModule.accent.color)
-                        }
-
-                        if !show.overview.isEmpty {
-                            Text(show.overview)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(4)
-                        }
-                    }
-                }
-                .padding(.vertical, 4)
-
-                Picker("Status", selection: $show.statusRaw) {
-                    ForEach(ShowStatus.allCases, id: \.rawValue) { status in
-                        Text(status.displayName).tag(status.rawValue)
-                    }
-                }
-            }
-
-            if let next = show.nextUnwatched, next.hasAired() {
-                Section {
-                    Button {
-                        show.setWatched(next, true)
-                        show.refreshStatus()
-                    } label: {
-                        Label("Mark \(next.code) watched", systemImage: "checkmark.circle")
-                    }
-                    .tint(TVTrackerModule.accent.color)
-                }
-            }
+        ModuleList {
+            if layout == .tabs { phoneHeader } else { header }
 
             ForEach(seasons, id: \.season) { season, episodes in
                 let expanded = isExpanded(season)
@@ -94,6 +49,7 @@ struct ShowDetailView: View {
                 }
             }
         }
+        .phonePage()
         .navigationTitle(show.name)
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showingAddEpisode) {
@@ -102,11 +58,127 @@ struct ShowDetailView: View {
         .episodeAlertBell(for: show)
     }
 
+    @ViewBuilder
+    private var header: some View {
+        Section {
+            HStack(alignment: .top, spacing: 14) {
+                PosterView(path: show.posterPath, width: 76)
+
+                VStack(alignment: .leading, spacing: 8) {
+                    if show.episodeCount > 0 {
+                        HStack {
+                            Text("\(show.watchedCount) of \(show.episodeCount) watched")
+                                .font(.subheadline)
+                            Spacer()
+                            Text(show.progress, format: .percent.precision(.fractionLength(0)))
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+                        }
+                        ProgressView(value: show.progress)
+                            .moduleTint()
+                    }
+
+                    if !show.overview.isEmpty {
+                        Text(show.overview)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(4)
+                    }
+                }
+            }
+            .padding(.vertical, 4)
+
+            Picker("Status", selection: $show.statusRaw) {
+                ForEach(ShowStatus.allCases, id: \.rawValue) { status in
+                    Text(status.displayName).tag(status.rawValue)
+                }
+            }
+        }
+
+        if let next = show.nextUnwatched, next.hasAired() {
+            Section {
+                Button {
+                    show.setWatched(next, true)
+                    show.refreshStatus()
+                } label: {
+                    Label("Mark \(next.code) watched", systemImage: "checkmark.circle")
+                }
+                .moduleTint()
+            }
+        }
+    }
+
+    /// The phone's: the next episode and its tick on the navy card, then where
+    /// the show stands and what it's about.
+    @ViewBuilder
+    private var phoneHeader: some View {
+        Section {
+            ShowLeadCard(show: show)
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+        }
+        Section {
+            Picker("Status", selection: $show.statusRaw) {
+                ForEach(ShowStatus.allCases, id: \.rawValue) { status in
+                    Text(status.displayName).tag(status.rawValue)
+                }
+            }
+            if !show.overview.isEmpty {
+                Text(show.overview)
+                    .lookFont(15, relativeTo: .subheadline)
+                    .foregroundStyle(Look.secondary)
+            }
+        }
+    }
+
     private func isExpanded(_ season: Int) -> Binding<Bool> {
         Binding(
             get: { expansion[season] ?? !show.isSeasonWatched(season) },
             set: { expansion[season] = $0 }
         )
+    }
+}
+
+private struct ShowLeadCard: View {
+    let show: Show
+
+    private var ready: Episode? { show.nextUnwatched.flatMap { $0.hasAired() ? $0 : nil } }
+
+    var body: some View {
+        let count = show.episodeCount == 0 ? "No episodes yet" : "\(show.watchedCount) of \(show.episodeCount) watched"
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(alignment: .top, spacing: 16) {
+                PosterView(path: show.posterPath, width: 76)
+                VStack(alignment: .leading, spacing: 4) {
+                    if let ready {
+                        Text("Next, \(ready.code)")
+                            .lookFont(15, relativeTo: .subheadline)
+                            .foregroundStyle(Look.Tone.navy.secondary)
+                    }
+                    Text(ready.map { $0.name.isEmpty ? "Episode \($0.episodeNumber)" : $0.name } ?? count)
+                        .lookFont(22, .semibold, tracking: -0.4, relativeTo: .title2)
+                        .foregroundStyle(Look.Tone.navy.ink)
+                    if ready != nil {
+                        Text(count)
+                            .lookFont(15, relativeTo: .subheadline)
+                            .foregroundStyle(Look.Tone.navy.secondary)
+                            .monospacedDigit()
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .accessibilityElement(children: .combine)
+            if show.episodeCount > 0 { LookBar(show.progress) }
+            if let ready {
+                SoftButton("Mark \(ready.code) watched", fills: true) {
+                    show.setWatched(ready, true)
+                    show.refreshStatus()
+                }
+            }
+        }
+        .padding(20)
+        .navyCard()
     }
 }
 
@@ -119,6 +191,7 @@ private struct SeasonHeader: View {
     @Binding var isExpanded: Bool
     /// Called with the season's new watched state after the button marks it.
     let didMark: (Bool) -> Void
+    @Environment(\.moduleLayout) private var layout
 
     var body: some View {
         let watched = episodes.count(where: \.isWatched)
@@ -137,13 +210,15 @@ private struct SeasonHeader: View {
                         .rotationEffect(.degrees(isExpanded ? 90 : 0))
                     Text("Season \(season)")
                 }
+                .frame(minHeight: layout == .tabs ? 44 : nil)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(LayoutColor(phone: Look.ink, mac: .secondary))
             .accessibilityLabel("Season \(season)")
             .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
             Text("\(watched)/\(episodes.count)")
+                .font(layout == .tabs ? .subheadline : nil)
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
             Spacer()
@@ -154,10 +229,11 @@ private struct SeasonHeader: View {
                         didMark(!isWatched)
                     }
                 }
-                .font(.caption.weight(.semibold))
+                .font(layout == .tabs ? .subheadline.weight(.semibold) : .caption.weight(.semibold))
+                .frame(minHeight: layout == .tabs ? 44 : nil)
                 .textCase(nil)
                 .buttonStyle(.borderless)
-                .tint(TVTrackerModule.accent.color)
+                .moduleTint()
                 .accessibilityLabel(isWatched ? "Mark Season \(season) Unwatched" : "Mark Season \(season) Watched")
             }
         }
@@ -167,6 +243,7 @@ private struct SeasonHeader: View {
 /// The circle ticks the episode; the rest of the row opens it.
 private struct EpisodeRow: View {
     @Bindable var episode: Episode
+    @Environment(\.moduleLayout) private var layout
 
     var body: some View {
         HStack(spacing: 10) {
@@ -179,7 +256,8 @@ private struct EpisodeRow: View {
             } label: {
                 Image(systemName: episode.isWatched ? "checkmark.circle.fill" : "circle")
                     .font(.title3)
-                    .foregroundStyle(episode.isWatched ? TVTrackerModule.accent.color : .secondary)
+                    .foregroundStyle(episode.isWatched ? AnyShapeStyle(.moduleAccent) : AnyShapeStyle(LayoutColor(phone: Look.ring, mac: .secondary)))
+                    .frame(minWidth: layout == .tabs ? 32 : nil, minHeight: layout == .tabs ? 44 : nil)
                     .contentShape(Rectangle())
             }
             // Borderless, or the list makes the whole row the button and a
@@ -226,7 +304,7 @@ private struct AddEpisodeView: View {
 
     var body: some View {
         SheetStack {
-            Form {
+            ModuleForm {
                 Stepper("Season \(seasonNumber)", value: $seasonNumber, in: 1...50)
                 Stepper("Episode \(episodeNumber)", value: $episodeNumber, in: 1...200)
                 TextField("Title (optional)", text: $name)
@@ -235,6 +313,7 @@ private struct AddEpisodeView: View {
                     DatePicker("Air date", selection: $airDate, displayedComponents: .date)
                 }
             }
+            .phonePage()
             .navigationTitle("Add Episode")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

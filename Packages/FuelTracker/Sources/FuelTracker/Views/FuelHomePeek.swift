@@ -29,8 +29,7 @@ struct FuelHomePeek: View {
                         PeekRow(
                             summary.name,
                             detail: detail(for: summary),
-                            value: summary.averageMPG.map { "\(VehicleSummary.mpgText($0)) mpg" } ?? "",
-                            tint: FuelTrackerModule.accent.color
+                            value: summary.averageMPG.map { "\(VehicleSummary.mpgText($0)) mpg" } ?? ""
                         )
                     }
                 }

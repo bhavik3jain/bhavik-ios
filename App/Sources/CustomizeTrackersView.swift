@@ -9,37 +9,12 @@ struct CustomizeTrackersView: View {
     @ObservedObject private var layoutStore = TrackerLayoutStore.shared
 
     var body: some View {
-        List {
-            Section {
-                ForEach(layoutStore.allModules) { module in
-                    Toggle(isOn: visibility(of: module)) {
-                        HStack(spacing: 12) {
-                            Image(systemName: module.icon)
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(.white)
-                                .frame(width: 26, height: 26)
-                                .background(module.accent.color, in: RoundedRectangle(cornerRadius: 7))
-                            Text(module.accent.name)
-                        }
-                    }
-                    .toggleStyle(.switch)
-                    // Only ever disables a switch that's on: the last one left
-                    // showing can't be turned off, or the hub would be empty.
-                    .disabled(!layoutStore.isHidden(module) && !layoutStore.canHide(module))
-                }
-                .onMove { source, destination in
-                    layoutStore.move(fromOffsets: source, toOffset: destination)
-                }
-            } footer: {
-                Text(footer)
-            }
-
-            Section {
-                Button("Reset to Default") {
-                    layoutStore.reset()
-                }
-                .disabled(layoutStore.isDefault)
-            }
+        Group {
+            #if os(iOS)
+            ModuleList { sections }
+            #else
+            List { sections }
+            #endif
         }
         .navigationTitle("Customize Trackers")
         .navigationBarTitleDisplayMode(.inline)
@@ -49,6 +24,36 @@ struct CustomizeTrackersView: View {
         // List row with `onMove` alone, and has no edit mode to set.
         .environment(\.editMode, .constant(.active))
         #endif
+    }
+
+    @ViewBuilder
+    private var sections: some View {
+        Section {
+            ForEach(layoutStore.allModules) { module in
+                Toggle(isOn: visibility(of: module)) {
+                    HStack(spacing: 12) {
+                        TrackerIcon(accent: module.accent, icon: module.icon, lineIcon: module.lineIcon)
+                        Text(module.accent.name)
+                    }
+                }
+                .toggleStyle(.switch)
+                // Only ever disables a switch that's on: the last one left
+                // showing can't be turned off, or the hub would be empty.
+                .disabled(!layoutStore.isHidden(module) && !layoutStore.canHide(module))
+            }
+            .onMove { source, destination in
+                layoutStore.move(fromOffsets: source, toOffset: destination)
+            }
+        } footer: {
+            Text(footer)
+        }
+
+        Section {
+            Button("Reset to Default") {
+                layoutStore.reset()
+            }
+            .disabled(layoutStore.isDefault)
+        }
     }
 
     private func visibility(of module: SelectedModule) -> Binding<Bool> {

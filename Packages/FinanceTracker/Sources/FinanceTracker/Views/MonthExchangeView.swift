@@ -61,7 +61,7 @@ struct MonthExchangeView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ModuleForm {
                 Section {
                     if months.isEmpty {
                         Text("No months to export yet.")

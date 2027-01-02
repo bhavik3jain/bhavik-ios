@@ -42,7 +42,7 @@ public extension FinanceTrackerModule {
         TransactionEditorView(transaction: nil, defaultDate: .now)
             .environment(\.managedObjectContext, context)
             .environment(\.financePersistentContainer, container)
-            .tint(accent.color)
+            .moduleTint()
     }
 }
 
@@ -65,8 +65,7 @@ struct FinanceHomePeek: View {
                     PeekRow(
                         "Net worth",
                         detail: delta.map { "\(FinanceFormat.signedMoney($0)) on last month" } ?? "",
-                        value: FinanceFormat.money(summary.netWorth),
-                        tint: FinanceTrackerModule.accent.color
+                        value: FinanceFormat.money(summary.netWorth)
                     )
                     PeekRow("Investments", value: FinanceFormat.money(summary.investments))
                     PeekRow("Cash", value: FinanceFormat.money(summary.cash))

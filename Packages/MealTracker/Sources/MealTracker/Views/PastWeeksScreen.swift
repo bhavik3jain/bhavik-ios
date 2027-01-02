@@ -15,7 +15,7 @@ struct PastWeeksScreen: View {
         let isSearching = MealText.trimmed(query) != nil
         let hits = isSearching ? MealHistory.search(query, in: shelf.meals, roster: shelf.roster, today: today) : []
         NavigationStack(path: $path) {
-            List {
+            ModuleList {
                 if isSearching {
                     Section {
                         ForEach(hits) { hit in
@@ -45,16 +45,13 @@ struct PastWeeksScreen: View {
                 if isSearching, hits.isEmpty {
                     ContentUnavailableView.search(text: query)
                 } else if !isSearching, weeks.isEmpty {
-                    ContentUnavailableView {
-                        Label("No past weeks", systemImage: "clock.arrow.circlepath")
-                    } description: {
-                        Text("Once a week with meals in it is over, it's kept here.")
-                    }
+                    ModuleEmpty("No past weeks", systemImage: "clock.arrow.circlepath", message: "Once a week with meals in it is over, it's kept here.")
                 }
             }
             .refreshesFromCloud()
             .searchable(text: $query, prompt: "Search meals")
             .navigationTitle("Past Weeks")
+            .moduleScreen()
             .navigationDestination(for: MealWeek.self) { PastWeekScreen(week: $0) }
             .debugOpensFirstItem { path = weeks.first.map { [$0.week] } ?? [] }
         }
@@ -69,7 +66,7 @@ private struct HitRow: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(hit.title)
                 .fontWeight(.medium)
-            Text([MealDayText.full(hit.day), hit.slot.title, hit.label].compactMap { $0 }.joined(separator: " · "))
+            Text([MealDayText.full(hit.day), hit.slotTitle, hit.label].compactMap { $0 }.joined(separator: " · "))
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -81,15 +78,17 @@ private struct PastWeekScreen: View {
     let week: MealWeek
     private var fetch = MealFetch()
     @State private var today = MealDay(.now)
+    @State private var sheet: MealWeekSheet?
 
     init(week: MealWeek) {
         self.week = week
     }
 
     var body: some View {
-        MealWeekContent(week: week, today: today, shelf: fetch.shelf)
+        MealWeekContent(week: week, today: today, shelf: fetch.shelf, sheet: $sheet)
             .navigationTitle(MealDayText.range(week))
             .navigationBarTitleDisplayMode(.inline)
             .keepsCurrent($today)
+            .keepsMealsBusy("pastWeek", while: sheet != nil)
     }
 }

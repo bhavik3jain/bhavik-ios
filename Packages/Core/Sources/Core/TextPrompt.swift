@@ -63,7 +63,7 @@ private struct TextPromptSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ModuleForm {
                 TextField(prompt, text: $text)
                     .focused($focused)
                     .onSubmit { if canSubmit { submit() } }
