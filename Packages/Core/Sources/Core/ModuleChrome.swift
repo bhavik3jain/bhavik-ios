@@ -83,6 +83,8 @@ public extension EnvironmentValues {
 public struct ModuleTabView<Content: View>: View {
     @Binding var selection: String
     let sections: [ModuleSection]
+    /// How many things to do are in a section, by its id.
+    let badges: [String: Int]
     let content: (ModuleSection) -> Content
 
     @Environment(\.moduleLayout) private var layout
@@ -90,11 +92,13 @@ public struct ModuleTabView<Content: View>: View {
     public init(
         selection: Binding<String>,
         sections: [ModuleSection],
+        badges: [String: Int] = [:],
         @ViewBuilder content: @escaping (ModuleSection) -> Content
     ) {
         precondition(!sections.isEmpty, "A module needs at least one section to open on.")
         _selection = selection
         self.sections = sections
+        self.badges = badges
         self.content = content
     }
 
@@ -129,7 +133,8 @@ public struct ModuleTabView<Content: View>: View {
                         ToolbarItem(placement: .principal) {
                             Picker("Section", selection: $selection) {
                                 ForEach(macSections) { section in
-                                    Text(section.title).tag(section.id)
+                                    // A segment can only be words.
+                                    Text(badges[section.id].map { $0 > 0 ? "\(section.title) (\($0))" : section.title } ?? section.title).tag(section.id)
                                 }
                             }
                             .pickerStyle(.segmented)
@@ -139,7 +144,7 @@ public struct ModuleTabView<Content: View>: View {
                     }
                 }
         case .tabs:
-            PhoneSections(selection: $selection, sections: sections, content: content)
+            PhoneSections(selection: $selection, sections: sections, badges: badges, content: content)
         }
     }
 }
@@ -178,6 +183,7 @@ public extension EnvironmentValues {
 private struct PhoneSections<Content: View>: View {
     @Binding var selection: String
     let sections: [ModuleSection]
+    let badges: [String: Int]
     let content: (ModuleSection) -> Content
 
     @Environment(\.dismiss) private var dismiss
@@ -215,7 +221,7 @@ private struct PhoneSections<Content: View>: View {
                     selection: Binding { current.id } set: { id in
                         if id == current.id { home.returns[id, default: 0] += 1 } else { selection = id }
                     },
-                    items: sections.map { .init($0.id, title: $0.title, systemImage: $0.systemImage) }
+                    items: sections.map { .init($0.id, title: $0.title, systemImage: $0.systemImage, badge: badges[$0.id] ?? 0) }
                 )
                 .padding(.bottom, 4)
                 .transition(.opacity)

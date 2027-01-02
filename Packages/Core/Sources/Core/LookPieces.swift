@@ -469,6 +469,26 @@ public extension ButtonStyle where Self == PressableStyle {
     static var pressable: PressableStyle { PressableStyle() }
 }
 
+/// A white number on red: how many things there are to do behind whatever it
+/// sits on. Nothing at all for none.
+public struct CountBadge: View {
+    private let count: Int
+
+    public init(_ count: Int) { self.count = count }
+
+    public var body: some View {
+        if count > 0 {
+            Text("\(count)")
+                .lookFont(12, .semibold, relativeTo: .caption)
+                .monospacedDigit()
+                .foregroundStyle(.white)
+                .padding(.horizontal, 6)
+                .frame(minWidth: 20, minHeight: 20)
+                .background(Look.red, in: .capsule)
+        }
+    }
+}
+
 /// The small floating pill that switches a screen's sections, in place of a
 /// tab bar. Sections past what fits go in `more`, under a last item of that
 /// name which takes the chosen one's name while it's open.
@@ -477,11 +497,14 @@ public struct SectionPill<ID: Hashable>: View {
         public let id: ID
         public let title: String
         public let systemImage: String
+        /// How many things to do are in it.
+        public let badge: Int
 
-        public init(_ id: ID, title: String, systemImage: String = "") {
+        public init(_ id: ID, title: String, systemImage: String = "", badge: Int = 0) {
             self.id = id
             self.title = title
             self.systemImage = systemImage
+            self.badge = badge
         }
     }
 
@@ -528,7 +551,7 @@ public struct SectionPill<ID: Hashable>: View {
     private func row(padding: CGFloat) -> some View {
         HStack(spacing: 0) {
             ForEach(items) { item in
-                Button { select(item.id) } label: { label(item.title, isSelected: item.id == selection, padding: padding) }
+                Button { select(item.id) } label: { label(item.title, isSelected: item.id == selection, padding: padding, badge: item.badge) }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(item.id == selection ? .isSelected : [])
                     .id(item.id)
@@ -552,12 +575,15 @@ public struct SectionPill<ID: Hashable>: View {
         }
     }
 
-    private func label(_ title: String, isSelected: Bool, padding: CGFloat) -> some View {
+    private func label(_ title: String, isSelected: Bool, padding: CGFloat, badge: Int = 0) -> some View {
         Text(title)
             .lookFont(15, .semibold, tracking: -0.1, relativeTo: .subheadline)
             .foregroundStyle(isSelected ? Look.ink : Look.secondary)
             .lineLimit(1)
             .fixedSize()
+            // On the corner: beside the word it pushed the last section, the
+            // one it was on, off the end of the pill.
+            .overlay(alignment: .topTrailing) { CountBadge(badge).fixedSize().scaleEffect(0.85).offset(x: 13, y: -11) }
             .padding(.horizontal, padding)
             .frame(minHeight: 44)
             .background {

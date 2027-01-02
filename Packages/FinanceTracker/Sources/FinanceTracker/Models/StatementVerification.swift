@@ -1,3 +1,4 @@
+import Core
 import Foundation
 
 /// Ticking a card's charges off against its statement.
@@ -76,6 +77,48 @@ public extension SharedFinanceTransaction {
     /// isn't a change to sync.
     func setVerified(_ verified: Bool, asOf now: Date = .now) {
         guard verified != isVerified else { return }
+        // The month counts these, and nothing watching it hears of a change to
+        // one of its charges: Close stayed greyed out after the last tick.
+        household?.month(for: countedPeriod)?.objectWillChange.send()
         verifiedAt = verified ? now : nil
+    }
+}
+
+// MARK: - Finishing a month
+
+public extension MonthRollover {
+    /// Everything that will be on a card's statement: not cash, which has none.
+    private static func cardCharges(in month: SharedFinanceMonth) -> [SharedFinanceTransaction] {
+        month.transactionsInMonth.filter { !$0.isGone && $0.card?.category == .card }
+    }
+
+    /// Card charges nobody has checked yet, which keep the month from being
+    /// finished. Never any in a closed month.
+    static func unverifiedCharges(in month: SharedFinanceMonth) -> [SharedFinanceTransaction] {
+        month.isClosed ? [] : cardCharges(in: month).filter { !$0.isVerified }
+    }
+
+    static func chargesProgress(of month: SharedFinanceMonth) -> MonthProgress {
+        let charges = cardCharges(in: month)
+        return MonthProgress(updated: charges.count(where: \.isVerified), total: charges.count)
+    }
+
+    static func canFinish(_ month: SharedFinanceMonth) -> Bool {
+        missingPoints(in: month).isEmpty && unverifiedCharges(in: month).isEmpty
+    }
+
+    /// "Still to verify: 12 charges on Travel and Cash Back.", or nil when
+    /// every one has been.
+    static func unverifiedText(in month: SharedFinanceMonth) -> String? {
+        let charges = unverifiedCharges(in: month)
+        guard !charges.isEmpty else { return nil }
+        let cards = Set(charges.compactMap(\.card)).sorted(by: SharedFinanceAccount.displayOrder).map(\.displayName)
+        return "Still to verify: \(counted(charges.count, "charge")) on \(ListFormatter.localizedString(byJoining: cards)). Check them against the card’s statement."
+    }
+
+    /// Everything in the way of closing the month; nil when nothing is.
+    static func unfinishedText(in month: SharedFinanceMonth) -> String? {
+        let parts = [missingPointsText(in: month), unverifiedText(in: month)].compactMap(\.self)
+        return parts.isEmpty ? nil : parts.joined(separator: "\n\n")
     }
 }

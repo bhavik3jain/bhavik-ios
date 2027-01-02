@@ -33,7 +33,7 @@ public enum PerkFrequency: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// How many days before it's lost it starts being brought up.
+    /// How many days before it's lost there's a reminder about it.
     var leadDays: Int {
         switch self {
         case .monthly: 7
@@ -182,6 +182,8 @@ public struct CardPerk: Identifiable, Equatable, Sendable {
         public var isDone: Bool
         /// Past the day it stopped being offered.
         public var hasEnded: Bool
+        /// When this turn began, which is when it was there to use.
+        public var start: Date
         /// The last day to use it this turn; nil when it doesn't run out.
         public var lastDay: Date?
         /// When it's there to use again; nil when it won't be.
@@ -220,7 +222,7 @@ public struct CardPerk: Identifiable, Equatable, Sendable {
             returns = inPeriod.map(\.day).min().flatMap { calendar.date(byAdding: .year, value: 4, to: $0) }
         }
         if let back = returns, let lastDay, back > lastDay { returns = nil }
-        return Status(used: used, isDone: isDone, hasEnded: lastDay.map { $0 < today } ?? false, lastDay: last, returns: returns)
+        return Status(used: used, isDone: isDone, hasEnded: lastDay.map { $0 < today } ?? false, start: start, lastDay: last, returns: returns)
     }
 
     /// Used since January, whatever turn it was in.
@@ -285,16 +287,21 @@ public struct PerkTask: Identifiable, Equatable, Sendable {
     public var card: String
     /// The last day to do it; nil for a perk with no end.
     public var lastDay: Date?
-    /// The first day it's worth bringing up.
-    public var dueFrom: Date?
+    /// The first day it counts: on the app's icon, and everywhere that says
+    /// how many there are to use. A perk does from the day its turn starts,
+    /// until it's used or gone; a card to use only near the end of its half.
+    public var countsFrom: Date?
+    /// The first day there's a reminder about it, shortly before it's lost.
+    public var remindFrom: Date?
 
     /// A card to use, rather than a perk.
     public var isCardUse: Bool { id.hasPrefix("use.") }
 
     public func isDue(asOf now: Date) -> Bool {
-        guard let dueFrom, let lastDay else { return false }
+        // One with no end would be on the icon for years.
+        guard let countsFrom, let lastDay else { return false }
         let today = FinanceCalendar.startOfDay(now)
-        return today >= dueFrom && today <= lastDay
+        return today >= countsFrom && today <= lastDay
     }
 
     /// "Today", "Jan 31".
@@ -320,11 +327,12 @@ public struct CardPerkBook: Equatable, Sendable {
         var tasks = perks.compactMap { perk -> PerkTask? in
             let status = perk.status(asOf: now)
             guard status.isOpen else { return nil }
-            return PerkTask(id: perk.id, title: perk.name, card: perk.card, lastDay: status.lastDay, dueFrom: Self.dueFrom(status.lastDay, perk.frequency.leadDays))
+            return PerkTask(id: perk.id, title: perk.name, card: perk.card, lastDay: status.lastDay, countsFrom: status.start, remindFrom: Self.remindFrom(status.lastDay, perk.frequency.leadDays))
         }
         tasks += cards.compactMap { card in
             guard let status = card.status(asOf: now), !status.isDone else { return nil }
-            return PerkTask(id: "use." + card.id, title: "Use \(card.card)", card: card.card, lastDay: status.lastDay, dueFrom: Self.dueFrom(status.lastDay, CardUse.leadDays))
+            let from = Self.remindFrom(status.lastDay, CardUse.leadDays)
+            return PerkTask(id: "use." + card.id, title: "Use \(card.card)", card: card.card, lastDay: status.lastDay, countsFrom: from, remindFrom: from)
         }
         return tasks.sorted {
             let (left, right) = ($0.lastDay ?? .distantFuture, $1.lastDay ?? .distantFuture)
@@ -332,11 +340,12 @@ public struct CardPerkBook: Equatable, Sendable {
         }
     }
 
+    /// What the number on the app's icon counts.
     public func due(asOf now: Date = .now) -> [PerkTask] {
         tasks(asOf: now).filter { $0.isDue(asOf: now) }
     }
 
-    private static func dueFrom(_ lastDay: Date?, _ lead: Int) -> Date? {
+    private static func remindFrom(_ lastDay: Date?, _ lead: Int) -> Date? {
         lastDay.flatMap { FinanceCalendar.calendar.date(byAdding: .day, value: 1 - lead, to: $0) }
     }
 }

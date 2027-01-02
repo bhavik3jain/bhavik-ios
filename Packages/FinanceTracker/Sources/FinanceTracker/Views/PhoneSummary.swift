@@ -26,6 +26,7 @@ struct PhoneSummary: View {
         let status = BudgetStatus(month: latest)
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
+                toUse
                 spending(SpendLead(status), status)
                 if !latest.isClosed { finish }
                 worth
@@ -163,6 +164,39 @@ struct PhoneSummary: View {
 
     // MARK: - Card perks
 
+    /// What the app icon's number is for, first thing on opening Finance: it
+    /// was most of a page down, and nobody could tell where the number came
+    /// from. This device's cards, like the number, whoever's net worth is shown.
+    @ViewBuilder
+    private var toUse: some View {
+        let due = CardPerkBook(household: snapshot.household, owner: CardPerkReminders.owner).due()
+        if let first = due.first {
+            Button(action: openPerks) {
+                HStack(spacing: 12) {
+                    CountBadge(due.count)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(due.count == 1 ? "Card perk to use" : "Card perks to use")
+                            .lookFont(17, .semibold, tracking: -0.2)
+                            .foregroundStyle(Look.ink)
+                        Text("\(first.title) by \(first.dayText())" + (due.count > 1 ? ", and \(due.count - 1) more" : ""))
+                            .lookFont(14, relativeTo: .footnote)
+                            .foregroundStyle(Look.secondary)
+                    }
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(Look.secondary)
+                        .accessibilityHidden(true)
+                }
+                .multilineTextAlignment(.leading)
+                .padding(18)
+                .lookCard()
+            }
+            .buttonStyle(.pressable)
+            .accessibilityElement(children: .combine)
+        }
+    }
+
     /// Only once there's a perk, or a card that's been idle: a household with
     /// neither has nothing here to read.
     @ViewBuilder
@@ -177,7 +211,7 @@ struct PhoneSummary: View {
                         Button(action: openPerks) { LookRow(task.title, value: task.dayText()) }
                             .buttonStyle(.pressable)
                     }
-                    Button(action: openPerks) { LookRow("All Card Perks", value: due.isEmpty ? "Nothing due soon" : "") }
+                    Button(action: openPerks) { LookRow("All Card Perks", value: due.isEmpty ? "None to use now" : "") }
                         .buttonStyle(.pressable)
                 }
             }

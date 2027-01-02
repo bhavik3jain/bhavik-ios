@@ -180,3 +180,30 @@ private let nov2 = FinanceCalendar.date(2026, 11, 2)
     try context.save()
     #expect(charge.isGone)
 }
+
+// MARK: - Finishing a month
+
+@Test @MainActor func aMonthIsNotFinishedUntilEveryCardChargeIsVerified() throws {
+    let household = ReportDataFixture.household()
+    let month = SharedFinanceMonth(period: YearMonth(year: 2027, month: 1), household: household)
+    let card = SharedFinanceAccount(institution: "Bank", name: "Travel", category: .card, household: household)
+    let cash = SharedFinanceAccount(institution: "Bank", name: "Checking", category: .cash, household: household)
+    let day = FinanceCalendar.date(2027, 1, 5)
+    let charge = SharedFinanceTransaction(date: day, cost: 5, merchant: "Bakery", household: household, card: card)
+    _ = SharedFinanceTransaction(date: day, cost: 900, merchant: "Landlord", household: household, card: cash)
+    // January's statement, whatever its date says.
+    let late = SharedFinanceTransaction(date: FinanceCalendar.date(2027, 2, 2), cost: 7, merchant: "Cinema", household: household, card: card)
+    late.assignedMonth = "2027-01"
+
+    #expect(MonthRollover.chargesProgress(of: month) == MonthProgress(updated: 0, total: 2), "Cash has no statement")
+    #expect(MonthRollover.unverifiedText(in: month)?.contains("2 charges on") == true)
+    charge.setVerified(true)
+    #expect(!MonthRollover.finish(month, prices: MetalPrices()))
+    #expect(!month.isClosed)
+    late.setVerified(true)
+    #expect(MonthRollover.unfinishedText(in: month) == nil)
+    #expect(MonthRollover.finish(month, prices: MetalPrices()))
+    // A charge added afterwards doesn't undo it.
+    _ = SharedFinanceTransaction(date: day, cost: 9, merchant: "Bakery", household: household, card: card)
+    #expect(month.isClosed && MonthRollover.unverifiedCharges(in: month).isEmpty)
+}

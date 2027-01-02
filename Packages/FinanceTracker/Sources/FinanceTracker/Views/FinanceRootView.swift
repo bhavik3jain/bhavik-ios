@@ -38,7 +38,11 @@ struct FinanceRootView: View {
     @State private var debugReview: ReportScope?
 
     var body: some View {
-        ModuleTabView(selection: section ?? $ownSection, sections: FinanceTrackerModule.sections) { section in
+        ModuleTabView(
+            selection: section ?? $ownSection,
+            sections: FinanceTrackerModule.sections,
+            badges: ["holdings": CardPerkReminders.shared.dueCount]
+        ) { section in
             switch section.id {
             case "months": MonthsView()
             case "spending": SpendingView()

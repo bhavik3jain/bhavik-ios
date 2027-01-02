@@ -255,11 +255,14 @@ enum FinanceTile {
             )
         }
         let left = max(checklist.total - checklist.updated, 0)
-        let title = left == 0 ? "Ready to close" : "\(left) left to update"
+        let title = left == 0 ? "Ready to close" : "\(left) left to do"
         let progress = LookProgress(done: checklist.updated, total: checklist.total)
         var rows = [HomeTile.Row("Balances and prices", "\(checklist.balances.updated) of \(checklist.balances.total)")]
         if checklist.points.total > 0 {
             rows.append(.init("Points", "\(checklist.points.updated) of \(checklist.points.total)"))
+        }
+        if checklist.charges.total > 0 {
+            rows.append(.init("Card charges verified", "\(checklist.charges.updated) of \(checklist.charges.total)"))
         }
         let done = "\(checklist.updated) of \(checklist.total) done"
         return HomeTile(
@@ -324,7 +327,7 @@ enum FinanceTile {
                 fact: "All used"
             )
         }
-        let title = due.isEmpty ? "Nothing due soon" : "\(due.count) to use soon"
+        let title = due.isEmpty ? "Nothing due soon" : "\(due.count) to use"
         let checks = shown.filter { !$0.isCardUse }.prefix(3).map { HomeTile.Check(id: $0.id, $0.title, note: $0.dayText(asOf: now)) }
         let rows = shown.prefix(2).map { HomeTile.Row($0.title, $0.dayText(asOf: now)) }
         let detail: HomeTile.Detail = checks.isEmpty ? .rows(rows) : .checks(checks)

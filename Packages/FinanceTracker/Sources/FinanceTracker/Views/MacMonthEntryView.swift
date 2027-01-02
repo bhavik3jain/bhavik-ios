@@ -21,6 +21,8 @@ struct MacMonthEntryView: View {
     @State private var focusedOnOpen = false
     /// "September is finished", shown once Close Month has saved the month.
     @State private var showsFinished = false
+    /// Ticking the month's card charges off, from the Cards card.
+    @State private var isVerifying = false
     /// The month's report window, from the toolbar's Report menu.
     @State private var reportRequest: FinanceReportWindowValue?
 
@@ -64,7 +66,7 @@ struct MacMonthEntryView: View {
                     )
                 }
 
-                cardsCard(snapshot)
+                cardsCard(snapshot, isEditable: isEditable)
             }
             .padding(24)
             .frame(maxWidth: 900, alignment: .leading)
@@ -83,8 +85,8 @@ struct MacMonthEntryView: View {
                         .help("Reopen \(month.monthName)")
                     } else {
                         Button("Close Month", systemImage: "checkmark.seal") { close() }
-                            .disabled(!MonthRollover.missingPoints(in: month).isEmpty)
-                            .help(MonthRollover.missingPointsText(in: month) ?? "Mark \(month.monthName) done. Figures can still be changed afterwards.")
+                            .disabled(!MonthRollover.canFinish(month))
+                            .help(MonthRollover.unfinishedText(in: month) ?? "Mark \(month.monthName) done. Figures can still be changed afterwards.")
                     }
                 }
             }
@@ -99,6 +101,7 @@ struct MacMonthEntryView: View {
         .presentsReport($reportRequest)
         .onDisappear(perform: save)
         .task { await MetalPriceFeed.shared.refreshIfStale() }
+        .verifiesCharges(of: month, isPresented: $isVerifying)
         .sheet(isPresented: $showsFinished) {
             MonthFinishedView(month: month)
         }
@@ -319,7 +322,7 @@ struct MacMonthEntryView: View {
     // MARK: - Cards
 
     @ViewBuilder
-    private func cardsCard(_ snapshot: FinanceSnapshot) -> some View {
+    private func cardsCard(_ snapshot: FinanceSnapshot, isEditable: Bool) -> some View {
         let cards = snapshot.cards.filter { !$0.isArchived || $0.value(in: month) != 0 }
         if !cards.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
@@ -346,6 +349,18 @@ struct MacMonthEntryView: View {
                         }
                         .padding(10)
                         .background(.background, in: .rect(cornerRadius: 10))
+                    }
+                }
+                let charges = MonthRollover.chargesProgress(of: month)
+                if !month.isClosed, charges.total > 0 {
+                    HStack {
+                        Text("\(charges.updated) of \(charges.total) charges verified. All have to be before the month can be closed.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        if isEditable {
+                            Button("Verify Card Charges", systemImage: "checkmark.seal") { isVerifying = true }
+                        }
                     }
                 }
             }

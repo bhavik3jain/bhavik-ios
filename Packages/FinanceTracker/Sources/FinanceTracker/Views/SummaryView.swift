@@ -248,14 +248,16 @@ struct MonthProgressRow: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        let layout = typeSize.isAccessibilitySize
+        // Balances, points and card charges together are wider than a phone.
+        let isStacked = typeSize.isAccessibilitySize || checklist.charges.total > 0
+        let layout = isStacked
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
             : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
         VStack(alignment: .leading, spacing: 12) {
             layout {
                 Text("Finish \(month.monthName)")
                     .lookFont(17, .semibold, tracking: -0.2)
-                if !typeSize.isAccessibilitySize { Spacer() }
+                if !isStacked { Spacer() }
                 Text(checklist.label)
                     .lookFont(14, relativeTo: .footnote)
                     .foregroundStyle(Look.secondary)

@@ -83,7 +83,7 @@ struct HoldingsView: View {
                 if layout == .sidebar {
                     BarItem {
                         Picker("View", selection: $mode) {
-                            ForEach(Mode.allCases) { Text($0.rawValue).tag($0) }
+                            ForEach(Mode.allCases) { Text(title(of: $0)).tag($0) }
                         }
                         .pickerStyle(.segmented)
                         .labelsHidden()
@@ -211,7 +211,7 @@ struct HoldingsView: View {
             if layout == .tabs {
                 Section {
                     Picker("View", selection: $mode) {
-                        ForEach(Mode.allCases) { Text($0.rawValue).tag($0) }
+                        ForEach(Mode.allCases) { Text(title(of: $0)).tag($0) }
                     }
                     .pickerStyle(.segmented)
                     .listRowBackground(Color.clear)
@@ -236,6 +236,12 @@ struct HoldingsView: View {
                 accountSections(snapshot, isEditable: isEditable)
             }
         }
+    }
+
+    /// "Perks (3)", the last step from the app icon's number to what it's for.
+    private func title(of mode: Mode) -> String {
+        let due = CardPerkReminders.shared.dueCount
+        return mode == .perks && due > 0 ? "\(mode.rawValue) (\(due))" : mode.rawValue
     }
 
     private var addLabel: String {

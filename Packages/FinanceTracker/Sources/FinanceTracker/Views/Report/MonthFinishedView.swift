@@ -118,6 +118,9 @@ private struct MonthFinishedContent: View {
                 if checklist.points.total > 0 {
                     LabeledContent("Points", value: checklist.points.label)
                 }
+                if checklist.charges.total > 0 {
+                    LabeledContent("Card charges", value: "\(checklist.charges.updated) of \(checklist.charges.total) verified")
+                }
                 if let report, !report.metals.items.isEmpty {
                     LabeledContent("Gold · silver", value: "\(Self.price(month.goldPricePerOz)) · \(Self.price(month.silverPricePerOz)) an oz")
                 }

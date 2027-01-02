@@ -507,6 +507,7 @@ struct HomeView: View {
                         ForEach(layoutStore.visibleModules) { module in
                             MacSidebarRow(accent: module.accent, icon: module.icon, detail: sidebarDetail(for: module, asOf: context.date))
                                 .tag(MacSidebarItem.tracker(module))
+                                .badge(module == .finance ? CardPerkReminders.shared.dueCount : 0)
                                 .contextMenu { contextMenuItems(for: module) }
                         }
                     }
