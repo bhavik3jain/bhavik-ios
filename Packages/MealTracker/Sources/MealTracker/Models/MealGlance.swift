@@ -12,6 +12,9 @@ struct MealGlance: Equatable {
     /// Of this week's seven dinners, how many have been settled: a meal, or
     /// not at home.
     let settledDinners: Int
+    /// In a shared household nothing has arrived from: not the same as
+    /// nothing being planned.
+    private(set) var isWaiting = false
 
     init(_ meals: [PlannedMeal], roster: MealRoster, asOf now: Date = .now, calendar: Calendar = .current) {
         let today = MealDay(now, in: calendar)
@@ -27,18 +30,25 @@ struct MealGlance: Equatable {
         }
     }
 
-    /// The names come from the meals' own planners: the home screen fetches
-    /// only the meals.
-    init(_ entries: [SharedMealEntry], asOf now: Date = .now, calendar: Calendar = .current) {
-        let alive = entries.filter { !$0.isGone }
-        let planners = Set(alive.compactMap(\.planner)).filter { !$0.isGone }
-        let people = planners.flatMap { $0.people ?? [] }.compactMap(MealPerson.init)
-        self.init(alive.compactMap(PlannedMeal.init), roster: MealRoster(people), asOf: now, calendar: calendar)
+    /// The same household the module shows: with a plan of their own left out
+    /// of the week, its dinner was still tonight's on the home screen.
+    @MainActor
+    init(_ entries: [SharedMealEntry], container: NSPersistentCloudKitContainer?, asOf now: Date = .now, calendar: Calendar = .current) {
+        let household: MealHousehold
+        if let container {
+            household = MealHousehold(in: container.viewContext, container: container)
+        } else {
+            household = MealHousehold(Set(entries.filter { !$0.isGone }.compactMap(\.planner)), container: nil)
+        }
+        let people = household.visible.flatMap { $0.people ?? [] }.compactMap(MealPerson.init)
+        let meals = entries.filter { !$0.isGone && household.shows($0.planner) }.compactMap(PlannedMeal.init)
+        self.init(meals, roster: MealRoster(people), asOf: now, calendar: calendar)
+        isWaiting = meals.isEmpty && household.choice.isWaiting
     }
 
     /// "Tonight: Pasta".
     var homeDetail: String {
-        guard hasAny else { return "Plan the week's meals" }
+        guard hasAny else { return isWaiting ? "No shared meals yet" : "Plan the week's meals" }
         guard let line = dinner.headline else { return "Tonight isn't planned" }
         switch line.state {
         case .planned:

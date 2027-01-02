@@ -69,3 +69,23 @@ let us = Locale(identifier: "en_US")
     #expect(day("2027-01-02").days(until: day("2026-12-30")) == -3)
     #expect(day("2026-02-01").days(until: day("2027-02-01")) == 365)
 }
+
+/// The arithmetic agrees with the calendar on every day, leap years and the
+/// centuries that aren't them included.
+@Test func countingDaysAgreesWithTheCalendar() {
+    var utc = Calendar(identifier: .gregorian)
+    utc.timeZone = .gmt
+    let start = day("1896-02-27")
+    let first = start.date(in: utc)
+    for offset in 0..<(305 * 365) {
+        let date = first.addingTimeInterval(Double(offset) * 86_400)
+        let expected = MealDay(date, in: utc)
+        let counted = start.adding(days: offset)
+        guard counted == expected, start.days(until: expected) == offset, expected.adding(days: -offset) == start,
+              counted.weekday == utc.component(.weekday, from: date)
+        else {
+            Issue.record("\(counted.key) should be \(expected.key)")
+            return
+        }
+    }
+}

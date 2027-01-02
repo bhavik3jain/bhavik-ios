@@ -173,6 +173,15 @@ extension NSManagedObject {
     var uri: String { objectID.uriRepresentation().absoluteString }
 }
 
+/// Something that hangs off a planner.
+protocol MealPlanPart: NSManagedObject {
+    var planner: SharedMealPlanner? { get }
+}
+
+extension SharedMealPerson: MealPlanPart {}
+extension SharedMealEntry: MealPlanPart {}
+extension SharedMealIdea: MealPlanPart {}
+
 // MARK: - Behaviour
 
 public extension SharedMealPlanner {

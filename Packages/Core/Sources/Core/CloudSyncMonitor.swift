@@ -110,6 +110,10 @@ public final class CloudSyncMonitor {
     /// which stops *all* of the app's syncing for hours (TN3163).
     public nonisolated static let nudgeCooldown: TimeInterval = 60
 
+    /// Told of each finished event in a tracked container's *shared* store,
+    /// for `ShareAcceptRouter`, which looks out for stores that can't sync.
+    @ObservationIgnored var onSharedStoreEvent: ((NSPersistentCloudKitContainer, CloudSyncEvent) -> Void)?
+
     @ObservationIgnored private let containerID: String?
     @ObservationIgnored private let nudge: @MainActor () -> Void
     @ObservationIgnored private var containers: [NSPersistentCloudKitContainer] = []
@@ -228,6 +232,10 @@ public final class CloudSyncMonitor {
             store \(event.storeIdentifier, privacy: .public)\
             \(event.errorDescription.map { ": " + $0 } ?? "", privacy: .public)
             """)
+        if event.endDate != nil, let onSharedStoreEvent,
+           let container = containers.first(where: { $0.sharedPersistentStore?.identifier == event.storeIdentifier }) {
+            onSharedStoreEvent(container, event)
+        }
     }
 
     @discardableResult

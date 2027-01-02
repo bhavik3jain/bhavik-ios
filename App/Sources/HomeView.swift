@@ -578,7 +578,7 @@ struct HomeView: View {
         case .points: PointsTrackerModule.overviewCard(accounts: pointsAccounts, asOf: now, open: open)
         case .recipes: RecipeTrackerModule.overviewCard(recipes: recipes, asOf: now, open: open)
         case .todo: TodoTrackerModule.overviewCard(items: todos, asOf: now, open: open)
-        case .meals: MealTrackerModule.overviewCard(entries: meals, asOf: now, open: open)
+        case .meals: MealTrackerModule.overviewCard(entries: meals, container: mealsPersistentContainer, asOf: now, open: open)
         case .fantasy: FantasyTrackerModule.overviewCard(seasons: fantasySeasons, asOf: now, open: open)
         }
     }
@@ -681,7 +681,7 @@ struct HomeView: View {
         case .finance: FinanceTrackerModule.homeDetail(months: financeMonths, container: financePersistentContainer)
         case .recipes: RecipeTrackerModule.homeDetail(recipes: recipes)
         case .todo: TodoTrackerModule.homeDetail(items: todos, asOf: hubNow)
-        case .meals: MealTrackerModule.homeDetail(entries: meals, asOf: hubNow)
+        case .meals: MealTrackerModule.homeDetail(entries: meals, container: mealsPersistentContainer, asOf: hubNow)
         case .fantasy: FantasyTrackerModule.homeDetail(seasons: fantasySeasons, asOf: hubNow)
         }
     }
@@ -699,7 +699,7 @@ struct HomeView: View {
         case .finance: FinanceTrackerModule.homePeek(months: financeMonths, container: financePersistentContainer)
         case .recipes: RecipeTrackerModule.homePeek(recipes: recipes)
         case .todo: TodoTrackerModule.homePeek(items: todos, asOf: hubNow)
-        case .meals: MealTrackerModule.homePeek(entries: meals, asOf: hubNow)
+        case .meals: MealTrackerModule.homePeek(entries: meals, container: mealsPersistentContainer, asOf: hubNow)
         case .fantasy: FantasyTrackerModule.homePeek(seasons: fantasySeasons, asOf: hubNow)
         }
     }
@@ -772,7 +772,7 @@ struct HomeView: View {
         case .todo:
             .init(headline: TodoTrackerModule.homeDetail(items: todos, asOf: now), lines: TodoTrackerModule.widgetLines(items: todos, asOf: now))
         case .meals:
-            .init(headline: MealTrackerModule.homeDetail(entries: meals, asOf: now), lines: MealTrackerModule.widgetLines(entries: meals, asOf: now))
+            .init(headline: MealTrackerModule.homeDetail(entries: meals, container: mealsPersistentContainer, asOf: now), lines: MealTrackerModule.widgetLines(entries: meals, container: mealsPersistentContainer, asOf: now))
         case .fantasy:
             .init(
                 headline: FantasyTrackerModule.homeDetail(seasons: fantasySeasons, asOf: now),

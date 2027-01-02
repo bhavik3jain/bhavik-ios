@@ -69,12 +69,15 @@ public extension NSPersistentCloudKitContainer {
     /// every badge on screen used to queue one lookup ahead of the share
     /// itself, and making a share cleared them all at once — the link waited
     /// behind a lookup for every trip, car and guide showing.
+    ///
+    /// nil when the lookup failed, which isn't "none of them is shared":
+    /// Meals deletes a plan nobody shares once it's been moved.
     func fetchSharesInBackground(
         for objectIDs: [NSManagedObjectID],
-        completion: @escaping @Sendable ([NSManagedObjectID: CKShare]) -> Void
+        completion: @escaping @Sendable ([NSManagedObjectID: CKShare]?) -> Void
     ) {
         Self.badgeQueue.async {
-            completion((try? self.fetchShares(matching: objectIDs)) ?? [:])
+            completion(try? self.fetchShares(matching: objectIDs))
         }
     }
 
@@ -87,6 +90,11 @@ public extension NSPersistentCloudKitContainer {
         // Only the object's ID and entity are read off the main thread, and
         // both are immutable once the object has been saved.
         nonisolated(unsafe) let object = object
+        // Whatever the caller concluded: see `ShareCreationError`.
+        if let store = object.objectID.persistentStore, databaseScope(of: store) == .shared {
+            completion(nil, nil, ShareCreationError.sharedBySomeoneElse)
+            return
+        }
         Self.shareQueue.async {
             self.share([object], to: nil) { _, share, ckContainer, error in
                 completion(share, ckContainer, error)
@@ -155,6 +163,38 @@ public extension NSPersistentCloudKitContainer {
         }
     }
 
+    /// Whether the thing a share was made for has reached this device: an
+    /// object of the entity `shareType` names, in the shared store, in the
+    /// zone called `zoneName`. On the lookup queue, since reading an object's
+    /// zone waits on the executor.
+    func findSharedRootInBackground(
+        shareType: String,
+        zoneName: String,
+        completion: @escaping @Sendable (Bool) -> Void
+    ) {
+        Self.lookupQueue.async {
+            // "CD_SharedTrip": see `ShareAcceptRouter.shareType(for:)`.
+            let entity = String(shareType.dropFirst("CD_".count))
+            guard let sharedStore = self.sharedPersistentStore, self.managedObjectModel.entitiesByName[entity] != nil else {
+                completion(false)
+                return
+            }
+            nonisolated(unsafe) let store = sharedStore
+            let context = self.newBackgroundContext()
+            let ids = context.performAndWait {
+                let request = NSFetchRequest<NSManagedObjectID>(entityName: entity)
+                request.resultType = .managedObjectIDResultType
+                request.affectedStores = [store]
+                return (try? context.fetch(request)) ?? []
+            }
+            guard !ids.isEmpty else {
+                completion(false)
+                return
+            }
+            completion(self.recordIDs(for: ids).values.contains { $0.zoneID.zoneName == zoneName })
+        }
+    }
+
     /// Leaves a share someone else owns, for a tracker that lets a participant
     /// drop a shared thing from their own list (TV's watch lists): deletes the
     /// share's zone from this person's *shared* database, which takes them off
@@ -200,5 +240,36 @@ public enum ShareLeavingError: LocalizedError, Equatable {
         case .notSharedWithYou: "This wasn't shared with you, so there's nothing to leave."
         case .noShare: "iCloud hasn't finished downloading this share yet. Try again in a minute."
         }
+    }
+}
+
+/// Why `shareInBackground` refused.
+///
+/// `share()` makes a zone owned by this person and moves the object into it,
+/// in the store the object is in. For something in the shared store — someone
+/// else's — that writes down a zone the shared database can never have, and
+/// the store stops syncing for good (`StuckSharedStore`).
+public enum ShareCreationError: LocalizedError, Equatable {
+    case sharedBySomeoneElse
+
+    public var errorDescription: String? {
+        "Someone else shared this with you, so only they can share it."
+    }
+}
+
+extension CKContainer {
+    /// The invitation behind a share link, as the system hands one over when
+    /// the link is tapped.
+    func fetchInvitation(at url: URL, completion: @escaping @Sendable (Result<CKShare.Metadata, ShareAcceptFailure>) -> Void) {
+        let operation = CKFetchShareMetadataOperation(shareURLs: [url])
+        operation.qualityOfService = .userInitiated
+        operation.perShareMetadataResultBlock = { _, result in
+            completion(result.mapError(ShareAcceptFailure.init))
+        }
+        operation.fetchShareMetadataResultBlock = { result in
+            // After a success there's been an answer already.
+            if case .failure(let error) = result { completion(.failure(ShareAcceptFailure(error))) }
+        }
+        add(operation)
     }
 }

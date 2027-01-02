@@ -11,6 +11,20 @@ public enum MealDebugSeed {
         UserDefaults.standard.bool(forKey: "MealSeed")
     }
 
+    /// `-MealSeedJoined YES`, with the above: the made-up household is someone
+    /// else's, joined by a person with a small plan of their own. The only way
+    /// to see that side of sharing without a second Apple Account.
+    public static var isJoined: Bool {
+        UserDefaults.standard.bool(forKey: "MealSeedJoined")
+    }
+
+    /// `-MealSeedSecondPlan YES`, with the above: a second plan of this
+    /// person's own, as two devices can each start one. The way to see it
+    /// moved in.
+    static var hasSecondPlan: Bool {
+        UserDefaults.standard.bool(forKey: "MealSeedSecondPlan")
+    }
+
     private struct Sample {
         var title = ""
         var state = MealState.planned
@@ -22,7 +36,8 @@ public enum MealDebugSeed {
         context: NSManagedObjectContext,
         container: NSPersistentCloudKitContainer?,
         asOf now: Date = .now,
-        calendar: Calendar = .current
+        calendar: Calendar = .current,
+        isJoined: Bool = Self.isJoined
     ) {
         let counts = [
             try? context.count(for: SharedMealEntry.fetchRequest()),
@@ -31,6 +46,14 @@ public enum MealDebugSeed {
         ]
         guard counts.allSatisfy({ $0 ?? 0 == 0 }) else { return }
 
+        // Never into a store that syncs: iCloud has no share for it to be in.
+        if isJoined, let container, container.cloudKitContainerIdentifier == nil,
+           let shared = container.persistentStoreCoordinator.persistentStores.first(where: { $0 != container.privatePersistentStore }) {
+            let theirs = SharedMealPlanner(context: context, name: "The Example House")
+            context.assign(theirs, to: shared)
+            try? context.obtainPermanentIDs(for: [theirs])
+            addOwnPlan(in: context, container: container, asOf: now, calendar: calendar)
+        }
         let planner = MealPlannerResolver.forWriting(in: context, container: container)
         var household: [String: MealEater] = [:]
         for (index, name) in ["Mia", "Leo", "Nora", "Sam"].enumerated() {
@@ -59,9 +82,20 @@ public enum MealDebugSeed {
         let open = [Sample(state: .undecided)]
 
         let current = MealWeek(containing: MealDay(now, in: calendar))
+        // Four weeks with habits for Suggest Meals to find: pizza on Fridays,
+        // out on Saturdays, and Mia having something else on Mondays.
+        week(current.previous.previous.previous.previous, [
+            (all("Pancakes"), all("Risotto")),
+            (all("Risotto"), [Sample(title: "Baked Potato", eaters: ["Mia"]), Sample(title: "Chilli + Rice")]),
+            (all("Chilli + Rice"), all("Fish Tacos")),
+            (out, all("Minestrone + Garlic Bread")),
+            (all("Minestrone"), all("Fried Rice")),
+            (all("Sandwiches"), all("Pizza")),
+            (all("Waffles"), out),
+        ])
         week(current.previous.previous.previous, [
             (all("Pancakes"), all("Lasagne")),
-            (all("Lasagne"), all("Lentil Soup + Garlic Bread")),
+            (all("Lasagne"), [Sample(title: "Quesadillas", eaters: ["Mia"]), Sample(title: "Lentil Soup + Garlic Bread")]),
             (all("Sandwiches"), all("Fish Tacos")),
             (out, all("Vegetable Stir-Fry")),
             (all("Vegetable Stir-Fry"), all("Pasta + Garlic Bread")),
@@ -79,7 +113,7 @@ public enum MealDebugSeed {
         ])
         week(current.previous, [
             (all("Omelettes"), all("Lasagne")),
-            (all("Lasagne"), all("Fish Tacos")),
+            (all("Lasagne"), [Sample(title: "Baked Potato", eaters: ["Mia"]), Sample(title: "Fish Tacos")]),
             (all("Grain Bowl"), all("Pasta (Tomato) + Garlic Bread")),
             (all("Sandwiches"), [Sample(title: "Baked Potato", eaters: ["Mia", "Nora"]), Sample(title: "Chilli + Rice")]),
             (all("Chilli + Rice"), all("Vegetable Stir-Fry")),
@@ -104,7 +138,25 @@ public enum MealDebugSeed {
             idea.link = sample.link
             idea.sortOrder = Double(index + 1)
         }
+        // Likewise never where it would sync.
+        if !isJoined, hasSecondPlan, let container, container.cloudKitContainerIdentifier == nil {
+            addOwnPlan(in: context, container: container, asOf: now, calendar: calendar)
+        }
         try? context.saveIfNeeded()
+    }
+
+    private static func addOwnPlan(in context: NSManagedObjectContext, container: NSPersistentCloudKitContainer, asOf now: Date, calendar: Calendar) {
+        let own = SharedMealPlanner(context: context, name: SharedMealPlanner.defaultName)
+        if let store = container.privatePersistentStore { context.assign(own, to: store) }
+        try? context.obtainPermanentIDs(for: [own])
+        for name in ["mia", "Ada"] { _ = SharedMealPerson(name: name, planner: own, asOf: now) }
+        let today = MealDay(now, in: calendar)
+        for (offset, title) in [(-8, "Dumplings"), (8, "Shakshuka")] {
+            let entry = SharedMealEntry(day: today.adding(days: offset), slot: .dinner, planner: own, asOf: now)
+            entry.title = title
+            entry.sortOrder = 1
+        }
+        for title in ["Dumplings", "Pad Thai"] { _ = SharedMealIdea(title: title, planner: own, asOf: now) }
     }
 
     private static let ideas: [(title: String, category: String, group: String, variants: [String], link: String)] = [

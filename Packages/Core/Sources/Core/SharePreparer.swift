@@ -86,13 +86,17 @@ public final class SharePreparer: Identifiable {
     private func run(ignoringEarlierTries: Bool) async {
         let began = ContinuousClock.now
         let objectID = object.objectID
-        guard !objectID.isTemporaryID, objectID.persistentStore != nil else {
+        guard !objectID.isTemporaryID, let store = objectID.persistentStore else {
             // Unreachable from a Share button, which only shows saved objects.
             step = .failed(.lookupFailed(ShareError(domain: "Sharing", code: 0, message: "Save this item before sharing it.")))
             return
         }
         let cached = SharingStatusCache.shared.cachedShare(for: objectID).flatMap { $0.url == nil ? nil : $0 }
-        var plan = SharePreparationPlan(hasCachedLink: cached != nil, ignoresEarlierTries: ignoringEarlierTries)
+        var plan = SharePreparationPlan(
+            hasCachedLink: cached != nil,
+            ignoresEarlierTries: ignoringEarlierTries,
+            isSomeoneElses: container.databaseScope(of: store) == .shared
+        )
         var action = plan.start()
         step = plan.step
         current = nil
@@ -188,8 +192,8 @@ public final class SharePreparer: Identifiable {
         guard let identifier = container.cloudKitContainerIdentifier,
               let store = object.objectID.persistentStore,
               container.databaseScope(of: store) == .private else {
-            // Someone else's share (the shared store) is always found by the
-            // lookup; and an in-memory container has no iCloud to ask.
+            // Never reached for someone else's (the shared store), which the
+            // plan stops first; and an in-memory container has no iCloud to ask.
             return .earlierTriesChecked(.none)
         }
         let objectID = object.objectID

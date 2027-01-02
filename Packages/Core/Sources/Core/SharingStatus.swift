@@ -140,6 +140,14 @@ public final class SharingStatusCache {
         return statuses[objectID] ?? .notShared
     }
 
+    /// Whether a lookup for `objectID` has answered yet (one that failed hasn't). `status` answers
+    /// `.notShared` until one has, which is fine for a badge and wrong for
+    /// anything that acts on "not shared": Meals offered to copy a plan that
+    /// was already shared.
+    public func isKnown(_ objectID: NSManagedObjectID) -> Bool {
+        statuses[objectID] != nil
+    }
+
     /// The share the last lookup found for `objectID`, if any. Possibly stale
     /// by up to `maxAge`, or by a share made, changed or stopped since.
     public func cachedShare(for objectID: NSManagedObjectID) -> CKShare? {
@@ -164,7 +172,7 @@ public final class SharingStatusCache {
     /// Whether an object in the shared store is editable: the permission its
     /// share gives this person once looked up, else the store's last answer,
     /// else no. A lookup that came back without a share (`fetchShares`
-    /// failed, or hasn't caught up with an accepted share) counts as not
+    /// hasn't caught up with an accepted share) counts as not
     /// knowing — everything in the shared store is in someone's share.
     nonisolated static func editability(lookedUp: SharingStatus?, storeDefault: Bool?) -> Bool {
         switch lookedUp {
@@ -227,6 +235,10 @@ public final class SharingStatusCache {
         for (_, batch) in batches {
             let ids = batch.ids
             batch.container.fetchSharesInBackground(for: ids) { shares in
+                guard let shares else {
+                    Task { @MainActor in ids.forEach { self.recordFailure(for: $0) } }
+                    return
+                }
                 let statuses = ids.map { ($0, SharingStatusResolver.status(of: shares[$0])) }
                 Task { @MainActor in
                     for (id, status) in statuses {
@@ -236,6 +248,15 @@ public final class SharingStatusCache {
                 }
             }
         }
+    }
+
+    /// A lookup that failed: whatever was known stays, and it's tried again
+    /// after `maxAge`. Recorded as "not shared", it made `isKnown` true for a
+    /// household someone else was in, and Meals offered to move it, deleting
+    /// the shared copy.
+    func recordFailure(for objectID: NSManagedObjectID, asOf now: Date = .now) {
+        inFlight.remove(objectID)
+        checkedAt[objectID] = now
     }
 
     func record(_ status: SharingStatus, for objectID: NSManagedObjectID, asOf now: Date = .now) {

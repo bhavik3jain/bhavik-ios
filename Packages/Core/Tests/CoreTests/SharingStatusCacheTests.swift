@@ -1,4 +1,5 @@
 import CloudKit
+import CoreData
 import Foundation
 import Testing
 @testable import Core
@@ -22,4 +23,30 @@ private let t0 = Date(timeIntervalSinceReferenceDate: 800_000_000)
 
 @Test func noShareReadsAsNotShared() {
     #expect(SharingStatusResolver.status(of: nil) == .notShared)
+}
+
+/// Meals deletes a plan nobody shares once it's been moved, so "iCloud didn't
+/// say" must never read as "not shared".
+@MainActor
+@Test func aFailedLookupIsNotAnAnswer() throws {
+    let entity = NSEntityDescription()
+    entity.name = "CacheItem"
+    entity.managedObjectClassName = NSStringFromClass(NSManagedObject.self)
+    let model = NSManagedObjectModel()
+    model.entities = [entity]
+    let coordinator = NSPersistentStoreCoordinator(managedObjectModel: model)
+    try coordinator.addPersistentStore(ofType: NSInMemoryStoreType, configurationName: nil, at: nil)
+    let context = NSManagedObjectContext(concurrencyType: .mainQueueConcurrencyType)
+    context.persistentStoreCoordinator = coordinator
+    let item = NSManagedObject(entity: entity, insertInto: context)
+    try context.obtainPermanentIDs(for: [item])
+
+    let cache = SharingStatusCache()
+    cache.recordFailure(for: item.objectID)
+    #expect(!cache.isKnown(item.objectID))
+    cache.record(.owned(participantCount: 2), for: item.objectID)
+    cache.recordFailure(for: item.objectID)
+    #expect(cache.isKnown(item.objectID), "What was known before stays")
+    cache.record(.notShared, for: item.objectID)
+    #expect(cache.isKnown(item.objectID))
 }

@@ -2,6 +2,7 @@ import Combine
 import Core
 import FinanceTracker
 import Foundation
+import MealTracker
 import SwiftUI
 import TripTracker
 
@@ -154,7 +155,7 @@ struct FinanceReportNotificationRouting: ViewModifier {
 // MARK: - Settings
 
 /// Settings' Apple Intelligence section: one switch per tracker that uses the
-/// model, Trips and Finance — in the phone's Settings screen and, through it,
+/// model, Trips, Finance and Meals — in the phone's Settings screen and, through it,
 /// the Mac's Settings window (⌘,), which shows the same `AppSettingsView` as
 /// its General tab.
 ///
@@ -162,12 +163,14 @@ struct FinanceReportNotificationRouting: ViewModifier {
 /// never run the model (`showsSetting`, read off the advisor's own
 /// availability, never the switch's): below iOS 26 / macOS 26 or without
 /// Apple Intelligence hardware a switch could do nothing, and the tracker
-/// shows only its plain check there anyway. With neither shown, no section.
+/// shows only its plain check there anyway. With none shown, no section.
 struct AppleIntelligenceSection: View {
     @ObservedObject private var trips = TripsIntelligenceStore.shared
     @ObservedObject private var finance = FinanceIntelligenceStore.shared
+    @ObservedObject private var meals = MealsIntelligenceStore.shared
     @Environment(\.tripAdvisor) private var tripAdvisor
     @Environment(\.financeAdvisor) private var financeAdvisor
+    @Environment(\.mealAdvisor) private var mealAdvisor
 
     private static var deviceName: String {
         #if os(macOS)
@@ -182,7 +185,9 @@ struct AppleIntelligenceSection: View {
         let financeAvailability = financeAdvisor.availability
         let showsTrips = tripsAvailability.showsSetting
         let showsFinance = financeAvailability.showsSetting
-        if showsTrips || showsFinance {
+        let mealsAvailability = mealAdvisor.availability
+        let showsMeals = mealsAvailability.showsSetting
+        if showsTrips || showsFinance || showsMeals {
             Section {
                 if showsTrips {
                     Toggle(isOn: Binding(get: { trips.isEnabled }, set: { trips.setEnabled($0) })) {
@@ -196,21 +201,28 @@ struct AppleIntelligenceSection: View {
                     }
                     .accessibilityLabel("Apple Intelligence in Finance")
                 }
+                if showsMeals {
+                    Toggle(isOn: Binding(get: { meals.isEnabled }, set: { meals.setEnabled($0) })) {
+                        ModuleSwitchLabel(accent: MealTrackerModule.accent, icon: SelectedModule.meals.icon)
+                    }
+                    .accessibilityLabel("Apple Intelligence in Meals")
+                }
             } header: {
                 Text("Apple Intelligence")
             } footer: {
                 Text(footer(
                     trips: showsTrips ? tripsAvailability : nil,
-                    finance: showsFinance ? financeAvailability : nil
+                    finance: showsFinance ? financeAvailability : nil,
+                    meals: showsMeals ? mealsAvailability : nil
                 ))
             }
         }
     }
 
     /// What each shown switch does, then — once, for whichever is on — why
-    /// the model can't answer yet, if it can't. Both trackers ask the same
+    /// the model can't answer yet, if it can't. They all ask the same
     /// system model, so they're never in different states for long.
-    private func footer(trips tripsAvailability: TripAdvisorAvailability?, finance financeAvailability: FinanceAdvisorAvailability?) -> String {
+    private func footer(trips tripsAvailability: TripAdvisorAvailability?, finance financeAvailability: FinanceAdvisorAvailability?, meals mealsAvailability: MealAdvisorAvailability?) -> String {
         var lines: [String] = []
         if tripsAvailability != nil {
             // Not "nothing leaves": the model's work stays on the device, but
@@ -220,17 +232,21 @@ struct AppleIntelligenceSection: View {
         if financeAvailability != nil {
             lines.append("Finance reviews each month on this \(Self.deviceName): what changed, what to watch, what to try next. It sees only the figures the app works out, sends nothing anywhere and never gives investment advice. Turned off, the plain checks stay.")
         }
+        if mealsAvailability != nil {
+            lines.append("Meals picks from your own meals and ideas when you ask it to suggest a week, on this \(Self.deviceName), and sends nothing anywhere. Turned off, suggestions still work, without the written reasons.")
+        }
         var about = lines.joined(separator: "\n\n")
         if let status = status(
             trips: trips.isEnabled ? tripsAvailability : nil,
-            finance: finance.isEnabled ? financeAvailability : nil
+            finance: finance.isEnabled ? financeAvailability : nil,
+            meals: meals.isEnabled ? mealsAvailability : nil
         ) {
             about += "\n\n" + status
         }
         return about
     }
 
-    private func status(trips: TripAdvisorAvailability?, finance: FinanceAdvisorAvailability?) -> String? {
+    private func status(trips: TripAdvisorAvailability?, finance: FinanceAdvisorAvailability?, meals: MealAdvisorAvailability?) -> String? {
         let notEnabled = "Turn on Apple Intelligence in Settings to use it."
         let notReady = "Apple Intelligence is still getting ready."
         let language = "Apple Intelligence doesn't support this \(Self.deviceName)'s language yet."
@@ -241,6 +257,12 @@ struct AppleIntelligenceSection: View {
         case .available, .deviceNotEligible, .unsupportedOS, .turnedOff, nil: break
         }
         switch finance {
+        case .notEnabled: return notEnabled
+        case .notReady: return notReady
+        case .unsupportedLanguage: return language
+        case .available, .deviceNotEligible, .unsupportedOS, .turnedOff, nil: break
+        }
+        switch meals {
         case .notEnabled: return notEnabled
         case .notReady: return notReady
         case .unsupportedLanguage: return language

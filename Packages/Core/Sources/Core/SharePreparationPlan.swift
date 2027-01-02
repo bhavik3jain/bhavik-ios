@@ -150,6 +150,10 @@ public struct SharePreparationPlan: Sendable, Equatable {
         /// Earlier tries left copies in share zones of their own (how many);
         /// another `share()` only adds one, so it waits for Share Anyway.
         case earlierTriesLeftCopies(Int)
+        /// It's in the shared store, so someone else shared it, and its share
+        /// hasn't downloaded yet. Making one of our own isn't an option:
+        /// that stopped the whole store syncing (`ShareCreationError`).
+        case sharedBySomeoneElse
         /// `share()` failed or ran out of time, and iCloud had no share after
         /// the upload that followed.
         case notCreated(ShareError?)
@@ -160,6 +164,7 @@ public struct SharePreparationPlan: Sendable, Equatable {
             switch self {
             case .lookupFailed: "Couldn't Check Sharing"
             case .earlierTriesLeftCopies: "An Earlier Share Didn't Finish"
+            case .sharedBySomeoneElse: "Shared by Someone Else"
             case .notCreated: "Couldn't Create the Share"
             case .noLink: "The Link Isn't Ready"
             }
@@ -175,7 +180,7 @@ public struct SharePreparationPlan: Sendable, Equatable {
         public var error: ShareError? {
             switch self {
             case .lookupFailed(let error): error
-            case .earlierTriesLeftCopies: nil
+            case .earlierTriesLeftCopies, .sharedBySomeoneElse: nil
             case .notCreated(let error), .noLink(let error): error
             }
         }
@@ -194,6 +199,8 @@ public struct SharePreparationPlan: Sendable, Equatable {
                 text = "An earlier try at sharing this didn't finish: iCloud holds a copy of it in a share this device never switched to, so it isn't shared yet. Nothing new was made. Share Anyway makes a fresh share, which usually goes through once iCloud isn't busy; the old copy stays in iCloud, unused."
             case .earlierTriesLeftCopies(let count):
                 text = "Earlier tries at sharing this didn't finish: iCloud holds \(count) copies of it, each in a share this device never switched to, so it isn't shared yet. Nothing new was made. Share Anyway makes a fresh share, which usually goes through once iCloud isn't busy; the old copies stay in iCloud, unused."
+            case .sharedBySomeoneElse:
+                text = "Someone else shared this with you, and iCloud is still downloading who it's shared with. Nothing was changed. Try again in a minute."
             case .notCreated(let error?) where error.isTimeout:
                 text = "iCloud didn't finish making the share \(error.limitPhrase), and it hadn't arrived after the upload that followed. It may still finish on its own: Try Again opens it if it has, without making a second one."
             case .notCreated(let error):
@@ -274,6 +281,10 @@ public struct SharePreparationPlan: Sendable, Equatable {
     /// Share Anyway: the person has been told an earlier try left copies,
     /// and wants a fresh share regardless.
     public let ignoresEarlierTries: Bool
+    /// The object is in the shared store: someone else's, whatever the lookup
+    /// says. A lookup that hasn't caught up with an accepted share answers
+    /// "not shared", and Share went on to `share()` someone else's object.
+    public let isSomeoneElses: Bool
     public private(set) var didWaitForSync = false
     public private(set) var didCheckEarlierTries = false
     public private(set) var didCreate = false
@@ -283,8 +294,9 @@ public struct SharePreparationPlan: Sendable, Equatable {
     private var hasLink = false
     private var didSave = false
 
-    public init(hasCachedLink: Bool = false, ignoresEarlierTries: Bool = false) {
+    public init(hasCachedLink: Bool = false, ignoresEarlierTries: Bool = false, isSomeoneElses: Bool = false) {
         self.hasCachedLink = hasCachedLink
+        self.isSomeoneElses = isSomeoneElses
         self.ignoresEarlierTries = ignoresEarlierTries
     }
 
@@ -315,6 +327,8 @@ public struct SharePreparationPlan: Sendable, Equatable {
             // A sync under way may be the import bringing back a share this
             // device forgot; and a share queued behind it is what timed out.
             if isSyncing && !didWaitForSync { return .waitForSync }
+            // Before Share Anyway gets a say: nothing makes this one ours.
+            if isSomeoneElses { return .fail(.sharedBySomeoneElse) }
             // fetchShares only knows what this device recorded; a share zone
             // an abandoned `share()` filled is invisible to it.
             if !ignoresEarlierTries && !didCheckEarlierTries { return .checkEarlierTries }
@@ -328,7 +342,7 @@ public struct SharePreparationPlan: Sendable, Equatable {
         case .earlierTriesChecked(let earlier):
             didCheckEarlierTries = true
             switch earlier {
-            case .none: return .create
+            case .none: return isSomeoneElses ? .fail(.sharedBySomeoneElse) : .create
             case .found(let zones): return .fail(.earlierTriesLeftCopies(zones.count))
             case .failed(let error): return .fail(.lookupFailed(error))
             }

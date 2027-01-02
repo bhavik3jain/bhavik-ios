@@ -7,7 +7,7 @@ import Testing
 /// A fresh, uniquely-named in-memory container per test: Swift Testing runs
 /// tests in parallel, and two containers under one name share a store URL.
 @MainActor
-private func makeDesk() -> MealDesk {
+func makeDesk() -> MealDesk {
     let container = CloudSharedStore.makeContainer(
         name: "MealTests-\(UUID().uuidString)",
         model: MealModel.make(),
@@ -17,22 +17,23 @@ private func makeDesk() -> MealDesk {
     return MealDesk(context: container.viewContext, container: container)
 }
 
-private let monday = day("2026-12-21")
-private let dinner = MealSlotRef(day: monday, slot: .dinner)
+let monday = day("2026-12-21")
+let dinner = MealSlotRef(day: monday, slot: .dinner)
 
 @MainActor
-private func shelf(_ desk: MealDesk) throws -> MealShelf {
+func shelf(_ desk: MealDesk) throws -> MealShelf {
     MealShelf(
         entries: try desk.context.fetch(SharedMealEntry.fetchRequest()),
         people: try desk.context.fetch(SharedMealPerson.fetchRequest()),
         ideas: try desk.context.fetch(SharedMealIdea.fetchRequest()),
-        planners: try desk.context.fetch(SharedMealPlanner.fetchRequest())
+        planners: try desk.context.fetch(SharedMealPlanner.fetchRequest()),
+        container: desk.container
     )
 }
 
 /// Opens the slot's editor, does `edit`, and presses Done.
 @MainActor
-private func edit(_ desk: MealDesk, _ ref: MealSlotRef = dinner, _ edit: (inout MealSlotDraft) throws -> Void) throws {
+func edit(_ desk: MealDesk, _ ref: MealSlotRef = dinner, _ edit: (inout MealSlotDraft) throws -> Void) throws {
     let original = MealSlotDraft(try shelf(desk).plan(ref))
     var draft = original
     try edit(&draft)
@@ -40,12 +41,12 @@ private func edit(_ desk: MealDesk, _ ref: MealSlotRef = dinner, _ edit: (inout 
 }
 
 @MainActor
-private func lines(_ desk: MealDesk, _ ref: MealSlotRef = dinner) throws -> [String] {
+func lines(_ desk: MealDesk, _ ref: MealSlotRef = dinner) throws -> [String] {
     try shelf(desk).plan(ref).lines.map(\.sentence)
 }
 
 @MainActor
-private final class Saves {
+final class Saves {
     private(set) var changed: [Set<NSManagedObject>] = []
     private var token: (any NSObjectProtocol)?
 
@@ -269,42 +270,13 @@ private final class Saves {
 // MARK: - Planners
 
 @MainActor
-@Test func newMealsGoInASharedPlanAndShareStaysYours() throws {
-    let desk = makeDesk()
-    let container = try #require(desk.container)
-    try edit(desk) { $0.lines[0].type("Mine") }
-    let mine = try #require(try shelf(desk).planners.first)
-    let sharedStore = try #require(container.persistentStoreCoordinator.persistentStores.first { $0 != container.privatePersistentStore })
-    let theirs = SharedMealPlanner(context: desk.context, name: "Theirs")
-    desk.context.assign(theirs, to: sharedStore)
-    try desk.context.save()
-
-    let lunch = MealSlotRef(day: monday, slot: .lunch)
-    try edit(desk, lunch) { draft in
-        draft.lines[0].type("Ours")
-        draft.addException()
-        draft.addPerson("Mia", to: draft.lines[0].id, among: [])
-        draft.lines[0].type("Toast")
-    }
-    desk.addIdeas([MealIdeaDraft(title: "Pie")])
-    let shared = try desk.context.fetch(SharedMealEntry.fetchRequest()).filter { $0.planner == theirs }
-    #expect(shared.count == 2)
-    #expect(shared.allSatisfy { $0.objectID.persistentStore == sharedStore })
-    #expect(theirs.people?.count == 1 && theirs.ideas?.count == 1)
-    #expect(try lines(desk) == ["Mine"], "Still shown")
-    #expect(MealPlannerResolver.own(in: desk.context, container: container) == mine)
-    let planners = try shelf(desk).planners
-    #expect(MealPlannerResolver.current(among: planners, container: container) == MealPlannerResolver.forWriting(in: desk.context, container: container))
-}
-
-@MainActor
 @Test func deletingAPlannerTakesEverythingInIt() throws {
     let desk = makeDesk()
     try edit(desk) { $0.lines[0].type("Pasta") }
     desk.addPerson("Mia")
     desk.addIdeas([MealIdeaDraft(title: "Pie")])
     let before = try shelf(desk)
-    desk.context.delete(before.planners[0])
+    desk.context.delete(before.household.planners[0])
     // Deleted but not saved, as a partner's delete is for a moment.
     #expect(try shelf(desk).meals.isEmpty)
     try desk.context.save()
@@ -318,10 +290,10 @@ private final class Saves {
     let desk = makeDesk()
     try edit(desk) { $0.lines[0].type("Pasta") }
     let entries = try desk.context.fetch(SharedMealEntry.fetchRequest())
-    #expect(MealTrackerModule.homeDetail(entries: entries, asOf: monday.date().addingTimeInterval(3600)) == "Tonight: Pasta")
+    #expect(MealTrackerModule.homeDetail(entries: entries, container: desk.container, asOf: monday.date().addingTimeInterval(3600)) == "Tonight: Pasta")
     desk.clear(dinner)
-    #expect(MealTrackerModule.homeDetail(entries: entries, asOf: monday.date()) == "Plan the week's meals")
-    #expect(MealShelf(entries: entries, people: [], ideas: [], planners: []).meals.isEmpty)
+    #expect(MealTrackerModule.homeDetail(entries: entries, container: desk.container, asOf: monday.date()) == "Plan the week's meals")
+    #expect(MealShelf(entries: entries, people: [], ideas: [], planners: [], container: nil).meals.isEmpty)
 }
 
 @MainActor
@@ -342,7 +314,7 @@ private final class Saves {
     #expect(shelf.roster.people.map(\.name) == ["Mia", "Leo", "Nora", "Sam"])
     #expect(shelf.ideas.count == 25)
     let today = day("2026-12-22")
-    #expect(MealHistory.weeks(shelf.meals, roster: shelf.roster, today: today).count == 3)
+    #expect(MealHistory.weeks(shelf.meals, roster: shelf.roster, today: today).count == 4)
     let board = MealBoard(shelf.meals, week: MealWeek(containing: today), roster: shelf.roster, today: today)
     #expect(board.days[1].dinner.lines.map(\.sentence) == ["Mia: Burrito Bowl", "Everyone else: Chilli + Rice"])
     #expect(board.days[3].lunch.lines.map(\.sentence) == ["Mia & Leo: Not at home", "Everyone else: Sandwiches"])
