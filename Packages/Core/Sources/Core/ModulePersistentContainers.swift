@@ -30,44 +30,38 @@ public extension EnvironmentValues {
     /// `ExploreTrackerModule.rootView(context:container:)`.
     @Entry var explorePersistentContainer: NSPersistentCloudKitContainer?
 
-    /// Points' own Core Data container — same reasoning as
-    /// `tripPersistentContainer` above; the Share button needs it. Set from
-    /// `BhavikApp.init()`'s `pointsContainer` and re-scoped by
-    /// `PointsTrackerModule.rootView(context:container:)`.
-    @Entry var pointsPersistentContainer: NSPersistentCloudKitContainer?
-
     /// Finance's own Core Data container — same reasoning as
-    /// `pointsPersistentContainer` above; the Share button needs it. Set from
+    /// `tripPersistentContainer` above; the Share button needs it. Set from
     /// `BhavikApp.init()`'s `financeContainer` and re-scoped by
     /// `FinanceTrackerModule.rootView(context:container:)`.
     @Entry var financePersistentContainer: NSPersistentCloudKitContainer?
 
     /// TV's watch-list container — same reasoning as
-    /// `pointsPersistentContainer` above; a list's Share button needs it. Set
+    /// `financePersistentContainer` above; a list's Share button needs it. Set
     /// from `BhavikApp.init()`'s `tvListContainer` and re-scoped by
     /// `TVTrackerModule.rootView(context:container:section:)`.
     @Entry var tvListPersistentContainer: NSPersistentCloudKitContainer?
 
     /// Recipes' own Core Data container — same reasoning as
-    /// `pointsPersistentContainer` above; Share with Partner needs it. Set
+    /// `financePersistentContainer` above; Share with Partner needs it. Set
     /// from `BhavikApp.init()`'s `recipesContainer` and re-scoped by
     /// `RecipeTrackerModule.rootView(context:container:section:)`.
     @Entry var recipesPersistentContainer: NSPersistentCloudKitContainer?
 
     /// To-Do's own Core Data container — same reasoning as
-    /// `pointsPersistentContainer` above; Share with Partner needs it. Set
+    /// `financePersistentContainer` above; Share with Partner needs it. Set
     /// from `BhavikApp.init()`'s `todoContainer` and re-scoped by
     /// `TodoTrackerModule.rootView(context:container:section:)`.
     @Entry var todoPersistentContainer: NSPersistentCloudKitContainer?
 
     /// Meals' own Core Data container — same reasoning as
-    /// `pointsPersistentContainer` above; its Share button needs it. Set from
+    /// `financePersistentContainer` above; its Share button needs it. Set from
     /// `BhavikApp.init()`'s `mealsContainer` and re-scoped by
     /// `MealTrackerModule.rootView(context:container:section:)`.
     @Entry var mealsPersistentContainer: NSPersistentCloudKitContainer?
 
     /// Fantasy's own Core Data container — same reasoning as
-    /// `pointsPersistentContainer` above; its Share button needs it. Set from
+    /// `financePersistentContainer` above; its Share button needs it. Set from
     /// `BhavikApp.init()`'s `fantasyContainer` and re-scoped by
     /// `FantasyTrackerModule.rootView(context:container:section:)`.
     @Entry var fantasyPersistentContainer: NSPersistentCloudKitContainer?

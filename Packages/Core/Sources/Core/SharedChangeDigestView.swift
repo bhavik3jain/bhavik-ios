@@ -15,7 +15,7 @@ public struct SharedChangeDigestView: View {
 
     public var body: some View {
         SheetStack {
-            List {
+            ModuleList {
                 Section {
                     ForEach(Array(digest.changes.enumerated()), id: \.offset) { _, change in
                         Label {
@@ -30,7 +30,7 @@ public struct SharedChangeDigestView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(digest.summary)
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.primary)
+                            .foregroundStyle(LayoutColor(phone: Look.ink, mac: .primary))
                         Text(digest.date, format: .relative(presentation: .named))
                             .font(.caption)
                     }
@@ -42,6 +42,7 @@ public struct SharedChangeDigestView: View {
                     }
                 }
             }
+            .phonePage()
             .navigationTitle(digest.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

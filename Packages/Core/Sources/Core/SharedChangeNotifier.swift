@@ -5,7 +5,7 @@ import Synchronization
 
 /// Tells the user when someone they share with changes something: a partner
 /// adds a stop to a shared trip, logs a fill-up on a shared car, adds a place
-/// to a shared guide, updates a shared Points or Finance household.
+/// to a shared guide, updates a shared Finance household.
 ///
 /// One per `CloudSharedStore` container, started by `BhavikApp.init()` with
 /// that module's describer. It reads the container's persistent history —

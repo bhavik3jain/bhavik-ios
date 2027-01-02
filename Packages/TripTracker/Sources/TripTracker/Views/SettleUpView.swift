@@ -46,7 +46,7 @@ struct SettleUpView: View {
         let wording = split.wording
         let payments = split.records.filter(\.isPayment)
         SheetStack {
-            List {
+            ModuleList {
                 Section {
                     let transfers = split.ledger.transfers
                     if transfers.isEmpty {
@@ -92,6 +92,7 @@ struct SettleUpView: View {
                     }
                 }
             }
+            .phonePage()
             .navigationTitle("Settle Up")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -162,7 +163,7 @@ struct RecordPaymentView: View {
         let (share, people) = SplitSnapshot.people(of: trip, in: container, rows: personRows.map(\.record))
         let choices = choices(people)
         SheetStack {
-            Form {
+            ModuleForm {
                 Section {
                     Picker("From", selection: $draft.from) {
                         if draft.from == nil { Text("Choose").tag(PersonKey?.none) }
@@ -190,6 +191,7 @@ struct RecordPaymentView: View {
                     }
                 }
             }
+            .phonePage()
             .navigationTitle(payment == nil ? "Record Payment" : "Edit Payment")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

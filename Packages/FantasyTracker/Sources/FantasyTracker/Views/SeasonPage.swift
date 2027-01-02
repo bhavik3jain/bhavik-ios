@@ -52,7 +52,7 @@ struct SeasonPage<Actions: View>: View {
         .navigationBarTitleDisplayMode(.inline)
         .moduleSubtitle(ledger.statusText())
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
+            BarItem {
                 Menu {
                     if let summary = ledger.summary(leagueName: leagueName) {
                         ShareLink(item: summary) { Label("Share Summary", systemImage: "square.and.arrow.up") }
@@ -62,7 +62,7 @@ struct SeasonPage<Actions: View>: View {
                     }
                     actions
                 } label: {
-                    Label("More", systemImage: "ellipsis.circle")
+                    Label("More", systemImage: layout.moreSymbol)
                 }
                 .help("More")
             }
@@ -138,23 +138,27 @@ private struct PhoneSeason: View {
     private var ledger: SeasonLedger { parts.ledger }
 
     var body: some View {
-        List {
+        ModuleList {
+            Section {
+                SeasonLeadCard(lead: SeasonLead(ledger))
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+            }
             Section {
                 SeasonFigures(ledger: ledger)
             } footer: {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(ledger.statusText())
-                    if let note = ledger.moneyNote { MoneyNote(text: note) }
-                }
+                if let note = ledger.moneyNote { MoneyNote(text: note) }
             }
-            Section { BuyInGrid(parts: parts) } header: { BuyInHeader(ledger: ledger) }
             if !ledger.owed.isEmpty {
                 Section("Still to pay out") {
                     ForEach(ledger.owed) { OwedRow(owed: $0, parts: parts) }
                 }
             }
+            Section { BuyInGrid(parts: parts) } header: { BuyInHeader(ledger: ledger) }
             Section {
+                // The row's own 44 pt is height enough.
                 ForEach(ledger.weeks, id: \.self) { SlotRow(slot: .week($0), parts: parts) }
+                    .listRowInsets(EdgeInsets(top: 3, leading: 20, bottom: 3, trailing: 20))
             } header: {
                 WinnersHeader(title: "Weekly winners")
             }
@@ -172,6 +176,69 @@ private struct PhoneSeason: View {
             }
             Section {} footer: { LeagueSharingNote(leagues: leagues) }
         }
+    }
+}
+
+/// The season's one navy card.
+private struct SeasonLeadCard: View {
+    let lead: SeasonLead
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let navy = Look.Tone.navy
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 4) {
+                across {
+                    Text(lead.eyebrow).foregroundStyle(navy.secondary)
+                    if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
+                    Text(lead.aside).fontWeight(.medium)
+                }
+                .lookFont(15, relativeTo: .subheadline)
+                across {
+                    Text(lead.title)
+                        .lookFont(26, .semibold, tracking: -0.7, relativeTo: .title)
+                    if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
+                    Text(lead.figure)
+                        .lookFont(26, .semibold, tracking: -0.7, relativeTo: .title)
+                        .fixedSize()
+                }
+            }
+            if !lead.leaders.isEmpty {
+                LookHairline()
+                VStack(spacing: 0) {
+                    ForEach(lead.leaders) { leader($0) }
+                }
+            }
+        }
+        .foregroundStyle(navy.ink)
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .navyCard()
+        .accessibilityElement(children: .combine)
+    }
+
+    private func across(@ViewBuilder content: () -> some View) -> some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 0))
+        return layout(content)
+    }
+
+    private func leader(_ leader: HomeTile.Leader) -> some View {
+        HStack(spacing: 14) {
+            Text(leader.name)
+                .lookFont(17, .medium, tracking: -0.2)
+                .frame(maxWidth: typeSize.isAccessibilitySize ? .infinity : 92, alignment: .leading)
+                .lineLimit(1)
+            if !typeSize.isAccessibilitySize { LookBar(leader.fraction) }
+            Text(leader.value)
+                .lookFont(15, .medium, relativeTo: .subheadline)
+                .fixedSize()
+                // "2 wins" and "1 win": bars that start and end together can
+                // be compared.
+                .frame(minWidth: 50, alignment: .trailing)
+        }
+        .frame(minHeight: 36)
     }
 }
 

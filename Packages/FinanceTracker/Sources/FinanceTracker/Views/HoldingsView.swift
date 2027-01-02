@@ -4,7 +4,8 @@ import CoreData
 import SwiftUI
 
 /// What the household holds: every account by category, and the gold and
-/// the silver — each its own list, split by person.
+/// the silver — each its own list, split by person — and the points and
+/// miles, which are never added to any of it.
 struct HoldingsView: View {
     @Environment(\.moduleLayout) private var layout
     @Environment(\.managedObjectContext) private var context
@@ -16,12 +17,14 @@ struct HoldingsView: View {
         case accounts = "Accounts"
         case gold = "Gold"
         case silver = "Silver"
+        case points = "Points"
+        case perks = "Perks"
         var id: String { rawValue }
 
-        /// The metal this mode lists; nil for accounts.
+        /// The metal this mode lists; nil for the rest.
         var metal: MetalKind? {
             switch self {
-            case .accounts: nil
+            case .accounts, .points, .perks: nil
             case .gold: .gold
             case .silver: .silver
             }
@@ -35,6 +38,12 @@ struct HoldingsView: View {
     @State private var pendingDelete: SharedFinanceAccount?
     @State private var editingMetal: SharedFinanceMetalItem?
     @State private var addingMetal = false
+    @State private var addingPoints = false
+    @State private var editingPoints: SharedFinancePointsAccount?
+    @State private var pendingPointsDelete: SharedFinancePointsAccount?
+    @State private var addingPerk = false
+    /// A card's own "Add a Perk".
+    @State private var perkCard: SharedFinanceAccount?
     /// nil shows every location.
     @State private var locationFilter: String?
     @State private var showingPeople = false
@@ -69,9 +78,10 @@ struct HoldingsView: View {
                 }
             }
             .navigationTitle("Holdings")
+            .moduleScreen()
             .toolbar {
                 if layout == .sidebar {
-                    ToolbarItem(placement: .primaryAction) {
+                    BarItem {
                         Picker("View", selection: $mode) {
                             ForEach(Mode.allCases) { Text($0.rawValue).tag($0) }
                         }
@@ -83,7 +93,7 @@ struct HoldingsView: View {
                 if layout == .sidebar, mode == .accounts, !snapshot.accounts.isEmpty {
                     // The phone's "people" row, which has no row to live in
                     // above a table.
-                    ToolbarItem(placement: .primaryAction) {
+                    BarItem {
                         Button {
                             showingPeople = true
                         } label: {
@@ -93,20 +103,22 @@ struct HoldingsView: View {
                     }
                 }
                 if isEditable {
-                    ToolbarItem(placement: .primaryAction) {
+                    BarItem {
                         Button {
-                            if mode.metal == nil {
-                                addingAccount = true
-                            } else {
-                                addingMetal = true
+                            switch mode {
+                            case .accounts: addingAccount = true
+                            case .gold, .silver: addingMetal = true
+                            case .points: addingPoints = true
+                            case .perks: addingPerk = true
                             }
                         } label: {
-                            Image(systemName: "plus")
+                            Label(addLabel, systemImage: "plus")
+                                .labelStyle(.iconOnly)
                         }
-                        .accessibilityLabel(mode.metal.map { "Add \($0.displayName)" } ?? "New Account")
+                        .disabled(mode == .perks && !snapshot.cards.contains { !$0.isArchived })
                     }
                 }
-                ToolbarItem(placement: layout.secondaryToolbarPlacement) {
+                BarItem(layout.secondaryToolbarPlacement) {
                     ShareHouseholdButton()
                 }
             }
@@ -121,6 +133,31 @@ struct HoldingsView: View {
             }
             .sheet(item: $editingMetal) { item in
                 MetalEditorView(item: item)
+            }
+            .sheet(isPresented: $addingPoints) {
+                PointsAccountEditorView(account: nil)
+            }
+            .sheet(item: $editingPoints) { account in
+                PointsAccountEditorView(account: account)
+            }
+            .sheet(isPresented: $addingPerk) {
+                CardPerkEditorView(perk: nil, card: nil)
+            }
+            .sheet(item: $perkCard) { card in
+                CardPerkEditorView(perk: nil, card: card)
+            }
+            .confirmationDialog(
+                "Delete \(pendingPointsDelete?.displayName ?? "account")?",
+                isPresented: Binding(get: { pendingPointsDelete != nil }, set: { if !$0 { pendingPointsDelete = nil } }),
+                titleVisibility: .visible
+            ) {
+                Button("Delete Account", role: .destructive) {
+                    if let pendingPointsDelete { context.delete(pendingPointsDelete) }
+                    pendingPointsDelete = nil
+                    try? context.saveIfNeeded()
+                }
+            } message: {
+                Text(SharedFinancePointsAccount.deleteMessage)
             }
             .confirmationDialog(
                 "Delete \(pendingDelete?.displayName ?? "account")?",
@@ -145,6 +182,16 @@ struct HoldingsView: View {
             mode = !metals.contains { $0.metal == .gold } && metals.contains { $0.metal == .silver } ? .silver : .gold
             HoldingsModeRequest.shared.showsMetals = false
         }
+        .onChange(of: HoldingsModeRequest.shared.showsPoints, initial: true) { _, showsPoints in
+            guard showsPoints else { return }
+            mode = .points
+            HoldingsModeRequest.shared.showsPoints = false
+        }
+        .onChange(of: HoldingsModeRequest.shared.showsPerks, initial: true) { _, showsPerks in
+            guard showsPerks else { return }
+            mode = .perks
+            HoldingsModeRequest.shared.showsPerks = false
+        }
         // A location picked on Gold may hold no silver at all.
         .onChange(of: mode) { locationFilter = nil }
         // Throttled like Core's `ManagedObjectFetch`: an iCloud import
@@ -159,7 +206,7 @@ struct HoldingsView: View {
     }
 
     private func list(_ snapshot: FinanceSnapshot, isEditable: Bool) -> some View {
-        List {
+        ModuleList {
             // On the Mac this switch is in the toolbar, not a list row.
             if layout == .tabs {
                 Section {
@@ -174,9 +221,29 @@ struct HoldingsView: View {
 
             if let metal = mode.metal {
                 metalSections(snapshot, metal: metal, isEditable: isEditable)
+            } else if mode == .points {
+                pointsSections(snapshot, isEditable: isEditable)
+            } else if mode == .perks {
+                CardPerkSections(
+                    snapshot: snapshot,
+                    isEditable: isEditable,
+                    changes: changes,
+                    editCard: { editingAccount = $0 },
+                    addPerk: { perkCard = $0 },
+                    addCard: { addingAccount = true }
+                )
             } else {
                 accountSections(snapshot, isEditable: isEditable)
             }
+        }
+    }
+
+    private var addLabel: String {
+        switch mode {
+        case .accounts: "New Account"
+        case .gold, .silver: "Add \(mode.rawValue)"
+        case .points: "New Points Account"
+        case .perks: "New Card Perk"
         }
     }
 
@@ -251,6 +318,8 @@ struct HoldingsView: View {
                             Spacer()
                             Text(FinanceFormat.money(accounts.reduce(0) { $0 + value(of: $1, snapshot: snapshot) }))
                                 .monospacedDigit()
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.6)
                         }
                     }
                     .buttonStyle(.plain)
@@ -286,6 +355,105 @@ struct HoldingsView: View {
         return "Its balance in every month will be deleted too, changing past months' totals. Archive it instead to keep them."
     }
 
+    // MARK: - Points
+
+    /// Each person's points accounts, those expiring soon first of all, and
+    /// the archived ones last. Built here rather than in a view of its own
+    /// for the reason `changes` gives: the totals and figures are worked out
+    /// from months' balances no row observes.
+    @ViewBuilder
+    private func pointsSections(_ snapshot: FinanceSnapshot, isEditable: Bool) -> some View {
+        let open = snapshot.openPointsAccounts(filter: .all)
+        let archived = snapshot.pointsAccounts.filter(\.isArchived)
+        let expiring = FinancePointsGrouping.expiringSoon(open)
+
+        if snapshot.pointsAccounts.isEmpty {
+            Section {
+                Text("Add each card, hotel and airline account once. Its balance is then part of every month you finish.")
+                    .foregroundStyle(.secondary)
+            }
+        }
+        if !open.isEmpty {
+            Section {
+                LabeledContent("Total", value: FinancePointsTotal(open).summary)
+                    .monospacedDigit()
+            } footer: {
+                Text("Points and miles aren't money, so they stay out of net worth.")
+            }
+        }
+        if !expiring.isEmpty {
+            Section("Expiring soon") {
+                // An id of its own: the account is listed under its person too,
+                // and the Mac's list showed this row in both places.
+                ForEach(expiring, id: \.expiringRowID) { account in
+                    NavigationLink {
+                        PointsAccountDetailView(account: account)
+                    } label: {
+                        PointsExpiryRow(account: account)
+                    }
+                }
+            }
+        }
+        ForEach(FinancePointsGrouping.byOwner(open)) { group in
+            Section {
+                ForEach(group.accounts) { pointsRow($0, isEditable: isEditable) }
+            } header: {
+                OwnerGroupHeader(owner: group.owner, title: group.title, detail: group.total.summary)
+                    .textCase(nil)
+            }
+        }
+        if !archived.isEmpty {
+            Section("Archived") {
+                ForEach(archived) { account in
+                    pointsRow(account, isEditable: isEditable)
+                        .opacity(0.6)
+                }
+            }
+        }
+    }
+
+    private func pointsRow(_ account: SharedFinancePointsAccount, isEditable: Bool) -> some View {
+        let figure = account.latestFigure
+        return NavigationLink {
+            PointsAccountDetailView(account: account)
+        } label: {
+            AcrossRow(spacing: 10) {
+                PointsNameLabel(account: account)
+                Spacer(minLength: 8)
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(figure.map { account.kind.unit.text($0.amount) } ?? "No balance yet")
+                        .monospacedDigit()
+                    if let change = figure?.change {
+                        PointsChangeText(change: change)
+                            .font(.caption)
+                    }
+                }
+            }
+        }
+        .swipeActions(edge: .trailing) {
+            if isEditable {
+                // Red by hand: the destructive role takes the row out before
+                // anyone has confirmed.
+                Button("Delete", systemImage: "trash") { pendingPointsDelete = account }
+                    .tint(.red)
+                Button(account.isArchived ? "Unarchive" : "Archive", systemImage: "archivebox") { toggleArchived(account) }
+            }
+        }
+        .contextMenu {
+            if isEditable {
+                Button("Edit", systemImage: "pencil") { editingPoints = account }
+                Button(account.isArchived ? "Unarchive" : "Archive", systemImage: "archivebox") { toggleArchived(account) }
+                Divider()
+                Button("Delete…", systemImage: "trash", role: .destructive) { pendingPointsDelete = account }
+            }
+        }
+    }
+
+    private func toggleArchived(_ account: SharedFinancePointsAccount) {
+        account.isArchived.toggle()
+        try? context.saveIfNeeded()
+    }
+
     // MARK: - Gold & silver
 
     /// One metal: what it's worth, its price, where it's kept, and each
@@ -307,8 +475,7 @@ struct HoldingsView: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 Text(FinanceFormat.money(holdings.value))
-                    .font(.system(size: 34, weight: .bold, design: .rounded))
-                    .monospacedDigit()
+                    .financeFigure()
                 HStack(spacing: 16) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Paid").font(.caption).foregroundStyle(.secondary)
@@ -429,7 +596,7 @@ private struct AccountRow: View {
     let value: Double
 
     var body: some View {
-        HStack(spacing: 10) {
+        AcrossRow(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 AccountNameText(account: account)
                 if !detail.isEmpty {
@@ -465,7 +632,7 @@ private struct MetalRow: View {
     let prices: MetalPrices
 
     var body: some View {
-        HStack(spacing: 10) {
+        AcrossRow(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.name.isEmpty ? "Untitled" : item.name)
                     .lineLimit(1)

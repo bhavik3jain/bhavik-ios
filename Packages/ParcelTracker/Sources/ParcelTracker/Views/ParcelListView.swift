@@ -15,46 +15,26 @@ struct ParcelListView: View {
     @State private var opened: Parcel?
     @Environment(\.moduleLayout) private var layout
 
-    private var active: [Parcel] { parcels.filter { !$0.status.isSettled } }
+    private var active: [Parcel] { OrderFacts.coming(parcels) }
     private var delivered: [Parcel] { parcels.filter { $0.status.isSettled } }
 
     var body: some View {
         NavigationStack {
             Group {
                 if parcels.isEmpty {
-                    ContentUnavailableView {
-                        Label("No orders", systemImage: "shippingbox")
-                    } description: {
-                        Text("Add a tracking number and the carrier is worked out for you.")
-                    } actions: {
+                    ModuleEmpty("No orders", systemImage: "shippingbox", message: "Add a tracking number and the carrier is worked out for you.") {
                         Button("Add Order") { showingAdd = true }
-                            .primaryActionStyle(tint: ParcelTrackerModule.accent.color)
+                            .modulePrimaryAction()
                     }
                 } else if layout == .sidebar {
                     MacOrdersView(parcels: parcels, open: { opened = $0 }, delete: { modelContext.delete($0) })
                 } else {
-                    List {
-                        if !active.isEmpty {
-                            Section("On the way") {
-                                ForEach(active) { parcel in
-                                    row(for: parcel)
-                                }
-                                .onDelete { delete(active, at: $0) }
-                            }
-                        }
-                        if !delivered.isEmpty {
-                            Section("Delivered") {
-                                ForEach(delivered) { parcel in
-                                    row(for: parcel)
-                                }
-                                .onDelete { delete(delivered, at: $0) }
-                            }
-                        }
-                    }
+                    phoneList
                     .refreshable { await refreshAll() }
                 }
             }
             .navigationTitle("Orders")
+            .moduleScreen()
             .navigationDestination(item: $opened) { parcel in
                 ParcelDetailView(parcel: parcel, router: router)
             }
@@ -62,7 +42,7 @@ struct ParcelListView: View {
             .toolbar {
                 // Pull-to-refresh has no Mac equivalent; the toolbar does.
                 if layout == .sidebar {
-                    ToolbarItem(placement: .primaryAction) {
+                    BarItem {
                         Button {
                             Task { await refreshAll() }
                         } label: {
@@ -72,11 +52,11 @@ struct ParcelListView: View {
                         .help("Check every carrier for updates")
                     }
                 }
-                ToolbarItem(placement: .primaryAction) {
+                BarItem {
                     Button {
                         showingAdd = true
                     } label: {
-                        Image(systemName: "plus")
+                        Label("Add Order", systemImage: "plus")
                     }
                 }
             }
@@ -86,11 +66,55 @@ struct ParcelListView: View {
         }
     }
 
+    /// The one that's nearest on the navy card, the rest of what's coming,
+    /// then what has come. Rows of a list, all of them, so each swipes away.
+    private var phoneList: some View {
+        ModuleList {
+            if let lead = active.first {
+                Section {
+                    Button { opened = lead } label: {
+                        VStack(alignment: .leading, spacing: 10) {
+                            OrderLeadCard(facts: OrderFacts(parcel: lead))
+                            if !lead.lastErrorMessage.isEmpty {
+                                OrderProblem(message: lead.lastErrorMessage).padding(.horizontal, 4)
+                            }
+                        }
+                    }
+                    .buttonStyle(.pressable)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .swipeActions(edge: .trailing) {
+                        Button("Delete", systemImage: "trash", role: .destructive) { modelContext.delete(lead) }
+                    }
+                }
+            } else {
+                Section {
+                    EmptyStateCard("Nothing on its way", button: "Add Order") { showingAdd = true }
+                        .listRowInsets(EdgeInsets())
+                }
+            }
+            let others = Array(active.dropFirst())
+            if !others.isEmpty {
+                Section("Also on the way") {
+                    ForEach(others) { row(for: $0) }
+                        .onDelete { delete(others, at: $0) }
+                }
+            }
+            if !delivered.isEmpty {
+                Section("Delivered") {
+                    ForEach(delivered) { row(for: $0) }
+                        .onDelete { delete(delivered, at: $0) }
+                }
+            }
+        }
+    }
+
     private func row(for parcel: Parcel) -> some View {
         NavigationLink {
             ParcelDetailView(parcel: parcel, router: router)
         } label: {
-            ParcelRow(parcel: parcel)
+            OrderRow(facts: OrderFacts(parcel: parcel))
         }
     }
 
@@ -117,56 +141,5 @@ struct ParcelListView: View {
         for index in offsets {
             modelContext.delete(source[index])
         }
-    }
-}
-
-struct ParcelRow: View {
-    let parcel: Parcel
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: parcel.status.symbolName)
-                .font(.title3)
-                .foregroundStyle(parcel.status == .delivered ? .green : ParcelTrackerModule.accent.color)
-                .frame(width: 28)
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text(parcel.name.isEmpty ? parcel.trackingNumber : parcel.name)
-                    .fontWeight(.semibold)
-                    .lineLimit(1)
-
-                HStack(spacing: 6) {
-                    Text(parcel.carrier.displayName)
-                    Text("·")
-                    Text(parcel.status.displayName)
-                    if parcel.isManual {
-                        Text("· Manual")
-                    }
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
-                if !parcel.lastErrorMessage.isEmpty {
-                    Label(parcel.lastErrorMessage, systemImage: "exclamationmark.triangle")
-                        .font(.caption2)
-                        .foregroundStyle(.orange)
-                        .lineLimit(2)
-                }
-            }
-
-            Spacer()
-
-            if let estimated = parcel.estimatedDelivery, parcel.status != .delivered {
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text("Due")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                    Text(estimated, format: .dateTime.month().day())
-                        .font(.caption)
-                        .monospacedDigit()
-                }
-            }
-        }
-        .padding(.vertical, 2)
     }
 }

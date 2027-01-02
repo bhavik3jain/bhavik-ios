@@ -41,7 +41,7 @@ struct AddFillUpView: View {
 
     var body: some View {
         SheetStack {
-            Form {
+            ModuleForm {
                 Section {
                     DatePicker("Date", selection: $date, displayedComponents: [.date, .hourAndMinute])
 
@@ -80,7 +80,7 @@ struct AddFillUpView: View {
                             "That reading is at or below the previous fill-up at \(previous.formatted()) mi.",
                             systemImage: "exclamationmark.triangle"
                         )
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(.moduleWarning)
                     }
                 }
 
@@ -94,6 +94,7 @@ struct AddFillUpView: View {
                     }
                 }
             }
+            .phonePage()
             .navigationTitle("New Fill-up")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

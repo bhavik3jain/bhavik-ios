@@ -141,6 +141,7 @@ struct FinanceReportBuilder {
             trend: trend(scope: scope, through: period, from: comparisonPeriod),
             accountGroups: accountGroups,
             metals: metalsSection(month: month),
+            points: pointsSection(period: period, compared: scope.isYear ? comparisonPeriod : nil),
             spending: spending,
             cards: cards,
             year: scope.isYear ? yearSection(year: scope.year, end: month, compared: compared, periods: spendingPeriods, spending: spending) : nil,
@@ -623,6 +624,33 @@ struct FinanceReportBuilder {
             gainFraction: gainFraction,
             detail: detail
         )
+    }
+
+    /// What each points account stood at by the end of `period`. `compared` is
+    /// a year's starting month; a month's change is on the entry before it.
+    private func pointsSection(period: YearMonth, compared: YearMonth?) -> FinanceReportData.PointsSection {
+        var total = FinancePointsTotal()
+        let rows = household.sortedPointsAccounts.compactMap { account -> FinanceReportData.PointsRow? in
+            guard filter.includes(account.owner), let figure = account.figure(through: period) else { return nil }
+            // An archived account is in the report only for the months it was kept.
+            if account.isArchived, figure.period != period { return nil }
+            let unit = account.kind.unit
+            total.add(figure.amount, in: unit)
+            let change = compared == nil
+                ? (figure.period == period ? figure.change : nil)
+                : compared.flatMap(account.figure(through:)).map { figure.amount - $0.amount }
+            return FinanceReportData.PointsRow(
+                id: Self.identifier(account),
+                name: account.displayName,
+                ownerName: account.owner?.name,
+                kindName: account.kind.displayName,
+                balanceText: unit.text(figure.amount),
+                changeText: change.map(FinancePointsFigure.text(forChange:)),
+                asOfText: figure.period == period ? nil : figure.period.title,
+                expiresText: account.expiresAt?.formatted(.dateTime.month(.abbreviated).day().year())
+            )
+        }
+        return FinanceReportData.PointsSection(totalText: total.summary, rows: rows)
     }
 
     private func metalsSection(month: SharedFinanceMonth) -> FinanceReportData.MetalsSection {

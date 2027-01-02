@@ -18,6 +18,11 @@ struct AccountEditorView: View {
     @State private var owner: SharedFinanceOwner?
     @State private var limitText = ""
     @State private var annualFeeText = ""
+    @State private var usesPerYear = CardUseGoal.standard
+    @State private var hasRenewal = false
+    @State private var renewsOn = Date.now
+    @State private var editingPerk: SharedFinanceCardPerk?
+    @State private var addingPerk = false
     @State private var balanceText = ""
     @State private var isArchived = false
     @State private var loaded = false
@@ -32,7 +37,7 @@ struct AccountEditorView: View {
         let snapshot = data.snapshot
         let latest = snapshot.latestMonth
         SheetStack {
-            Form {
+            ModuleForm {
                 Section {
                     // A label and a short example rather than a sentence of
                     // placeholder: on the Mac's form the label sits beside
@@ -68,7 +73,7 @@ struct AccountEditorView: View {
                 }
 
                 if category == .card {
-                    Section("Card") {
+                    Section {
                         LabeledContent("Limit") {
                             TextField("0", text: $limitText)
                                 .keyboardType(.decimalPad)
@@ -79,6 +84,32 @@ struct AccountEditorView: View {
                                 .keyboardType(.decimalPad)
                                 .multilineTextAlignment(.trailing)
                         }
+                        Toggle("Renews every year", isOn: $hasRenewal)
+                        if hasRenewal {
+                            DatePicker("Next renewal", selection: $renewsOn, displayedComponents: .date)
+                        }
+                        Picker("Use it", selection: $usesPerYear) {
+                            ForEach(CardUseGoal.choices, id: \.self) { Text(CardUseGoal.title($0)).tag($0) }
+                        }
+                    } header: {
+                        Text("Card")
+                    } footer: {
+                        Text("Some banks close a card nobody uses. Its transactions here count as uses, spread across the year.")
+                    }
+                    Section {
+                        ForEach(account?.sortedPerks ?? []) { perk in
+                            Button { editingPerk = perk } label: {
+                                LabeledContent(perk.name, value: perk.frequency.displayName)
+                            }
+                            .tint(.primary)
+                        }
+                        if !isNew {
+                            Button("Add a Perk", systemImage: "plus") { addingPerk = true }
+                        }
+                    } header: {
+                        Text("Perks")
+                    } footer: {
+                        if isNew { Text("Add the card first, then its credits and benefits.") }
                     }
                 } else {
                     Section {
@@ -117,6 +148,8 @@ struct AccountEditorView: View {
                 }
             }
             .onAppear { load(latest: latest) }
+            .sheet(item: $editingPerk) { CardPerkEditorView(perk: $0, card: $0.card) }
+            .sheet(isPresented: $addingPerk) { CardPerkEditorView(perk: nil, card: account) }
         }
     }
 
@@ -130,6 +163,11 @@ struct AccountEditorView: View {
         owner = account.owner
         limitText = FinanceFormat.editable(account.limit)
         annualFeeText = FinanceFormat.editable(account.annualFee)
+        usesPerYear = account.usesPerYear
+        if let renewal = CardRenewal(account.renewsOn) {
+            hasRenewal = true
+            renewsOn = renewal.next()
+        }
         if let latest, let balance = latest.balance(for: account) {
             balanceText = FinanceFormat.editable(balance.amount)
         }
@@ -150,6 +188,12 @@ struct AccountEditorView: View {
         if category == .card {
             target.limit = FinanceInput.parse(limitText) ?? 0
             target.annualFee = FinanceInput.parse(annualFeeText) ?? 0
+            target.usesPerYear = usesPerYear
+            // Untouched, it keeps its own day: 29 February shows as the 28th.
+            let renewal = hasRenewal ? CardRenewal(renewsOn) : nil
+            if renewal == nil || CardRenewal(target.renewsOn)?.next() != renewal?.next() {
+                target.renewsOn = renewal?.rawValue ?? ""
+            }
         } else {
             let typed = FinanceInput.parse(balanceText)
             // The first account ever also starts the first month, so its
@@ -186,9 +230,9 @@ private struct CategoryTile: View {
                     .minimumScaleFactor(0.8)
             }
             .frame(maxWidth: .infinity, minHeight: 56)
-            .foregroundStyle(isSelected ? Color.white : Color.primary)
+            .foregroundStyle(isSelected ? .moduleOnAccent : .modulePlain)
             .background(
-                isSelected ? FinanceTrackerModule.accent.color : Color.secondary.opacity(0.12),
+                isSelected ? .moduleAccent : .moduleSoft,
                 in: RoundedRectangle(cornerRadius: 10)
             )
         }

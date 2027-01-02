@@ -60,7 +60,8 @@ public enum FantasyLeagueResolver {
     private static func make(in context: NSManagedObjectContext, container: NSPersistentCloudKitContainer?) -> SharedFantasyLeague {
         // `name:` must be spelled out: a bare `SharedFantasyLeague(context:)`
         // resolves to NSManagedObject's inherited `init(context:)`, whose body
-        // isn't ours — see `HouseholdResolver.own` in Points.
+        // isn't ours: the entity is looked up by class name, and our defaults
+        // are never set.
         let league = SharedFantasyLeague(context: context, name: SharedFantasyLeague.defaultName)
         if let privateStore = container?.privatePersistentStore {
             context.assign(league, to: privateStore)

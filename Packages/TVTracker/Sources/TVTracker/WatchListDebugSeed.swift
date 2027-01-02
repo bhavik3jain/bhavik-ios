@@ -24,9 +24,9 @@ public enum WatchListDebugSeed {
         together.createdAt = .now.addingTimeInterval(-40 * day)
         let entries: [(WatchListTitle, addedDaysAgo: Double, by: String, note: String, watchedDaysAgo: Double?)] = [
             (WatchListTitle(mediaType: .show, tmdbID: 95396, title: "Severance", year: 2022), 30, "", "Season 2 first", nil),
-            (WatchListTitle(mediaType: .show, tmdbID: 126308, title: "Shōgun", year: 2024), 21, "Saloni", "", nil),
+            (WatchListTitle(mediaType: .show, tmdbID: 126308, title: "Shōgun", year: 2024), 21, "Sam", "", nil),
             (WatchListTitle(mediaType: .movie, tmdbID: 693134, title: "Dune: Part Two", year: 2024), 12, "", "", nil),
-            (WatchListTitle(mediaType: .show, tmdbID: 136315, title: "The Bear", year: 2022), 25, "Saloni", "", 10),
+            (WatchListTitle(mediaType: .show, tmdbID: 136315, title: "The Bear", year: 2022), 25, "Sam", "", 10),
             (WatchListTitle(mediaType: .movie, tmdbID: 666277, title: "Past Lives", year: 2023), 35, "", "Bring tissues", 3),
         ]
         for (index, entry) in entries.enumerated() {
@@ -44,7 +44,7 @@ public enum WatchListDebugSeed {
         let typed = SharedWatchListItem(
             title: WatchListTitle(mediaType: .show, title: "severance"),
             list: together,
-            addedByName: "Saloni",
+            addedByName: "Sam",
             sortIndex: 5,
             addedAt: .now.addingTimeInterval(-2 * day)
         )

@@ -23,6 +23,7 @@ struct SummaryView: View {
     @Environment(\.financeAdvisor) private var advisor
     @Environment(\.financeAdvisorEnabled) private var isAdvisorEnabled
     @Environment(\.financeReportPreferences) private var reportPreferences
+    @Environment(\.openFinanceSection) private var openSection
 
     /// The reported month's review, kept here rather than in the card: a
     /// list row's `.task` ends whenever the row scrolls away, which stopped
@@ -30,6 +31,10 @@ struct SummaryView: View {
     /// it isn't written twice.
     @State private var brief: ReportReviewModel?
     @State private var showingReview = false
+    /// The phone's +, and its Set a Budget.
+    @State private var addingTransaction = false
+    @State private var settingBudget: CategoryBudgetEditorView.Target?
+    @AppStorage("finance.spendingMode") private var spendingMode = SpendingMode.transactions
     /// The report to show: a cover on the phone, a window on the Mac
     /// (`presentsReport`).
     @State private var report: FinanceReportWindowValue?
@@ -42,14 +47,10 @@ struct SummaryView: View {
                 if let latest = snapshot.latestMonth {
                     content(snapshot, latest: latest)
                 } else {
-                    ContentUnavailableView {
-                        Label("No months yet", systemImage: FinanceTrackerModule.symbolName)
-                    } description: {
-                        Text("Start a month, then type in each account's balance. Each new month starts at zero, with last month\u{2019}s figure a tap away.")
-                    } actions: {
+                    ModuleEmpty("No months yet", systemImage: FinanceTrackerModule.symbolName, message: "Start a month, then type in each account's balance. Each new month starts at zero, with last month\u{2019}s figure a tap away.") {
                         if snapshot.canEdit {
                             Button("Start \(YearMonth(containing: .now).title)") { startFirstMonth() }
-                                .primaryActionStyle(tint: FinanceTrackerModule.accent.color)
+                                .modulePrimaryAction()
                         } else if snapshot.isWaitingForICloud {
                             ProgressView("Checking iCloud…")
                         }
@@ -58,13 +59,15 @@ struct SummaryView: View {
                 }
             }
             .refreshesFromCloud()
-            .navigationTitle("Finance")
+            // The phone's is about a month, and says which.
+            .navigationTitle(layout == .sidebar ? "Finance" : snapshot.latestMonth?.title ?? "Finance")
+            .moduleScreen()
             .toolbar {
                 // On the Mac, whose figures these are is a toolbar menu, not a
                 // segmented row inside the list — a filter reads as a filter
                 // there, the way Photos or Mail filter.
                 if layout == .sidebar, snapshot.owners.count > 1 {
-                    ToolbarItem(placement: .primaryAction) {
+                    BarItem {
                         Picker(selection: $filter) {
                             Text("Everyone").tag(OwnerFilter.all)
                             Divider()
@@ -80,9 +83,11 @@ struct SummaryView: View {
                 }
                 // The reported month's report: the month the net-worth card
                 // headlines, never a half-filled one (`FinanceHome.reportedMonth`).
-                ToolbarItem(placement: .primaryAction) {
+                // On the phone it goes under … with Export and Share: + is what's
+                // used every day.
+                BarItem(layout.secondaryToolbarPlacement) {
                     Button {
-                        if let scope { report = FinanceReportWindowValue(scope: scope, ownerName: reportOwnerName(data.snapshot)) }
+                        openReport(scope, data.snapshot)
                     } label: {
                         Label("Report", systemImage: "doc.text")
                     }
@@ -93,7 +98,7 @@ struct SummaryView: View {
                     .disabled(scope == nil)
                     .help(scope.map { "Open the \($0.title) report" } ?? "No month to report on yet")
                 }
-                ToolbarItem(placement: .primaryAction) {
+                BarItem(layout.secondaryToolbarPlacement) {
                     Button {
                         showingExchange = true
                     } label: {
@@ -102,10 +107,26 @@ struct SummaryView: View {
                 }
                 // Beside Export on the Mac: as a secondary action it sat on its
                 // own beside the section switcher.
-                ToolbarItem(placement: layout.secondaryToolbarPlacement) {
+                BarItem(layout.secondaryToolbarPlacement) {
                     ShareHouseholdButton()
                 }
             }
+            .toolbar {
+                if layout == .tabs, snapshot.canEdit, snapshot.latestMonth != nil {
+                    BarItem {
+                        Button("Add Transaction", systemImage: "plus") { addingTransaction = true }
+                            .disabled(snapshot.paymentAccounts.isEmpty)
+                    }
+                }
+            }
+            .sheet(isPresented: $addingTransaction) {
+                TransactionEditorView(transaction: nil, defaultDate: TransactionMonthRule.defaultDate(
+                    viewing: snapshot.latestMonth?.period ?? YearMonth(containing: .now),
+                    isPicked: false,
+                    closedByPeriod: snapshot.closedByPeriod
+                ))
+            }
+            .sheet(item: $settingBudget) { CategoryBudgetEditorView(target: $0) }
             .sheet(isPresented: $showingExchange) {
                 MonthExchangeView(
                     months: snapshot.months,
@@ -160,79 +181,18 @@ struct SummaryView: View {
     @ViewBuilder
     private func content(_ snapshot: FinanceSnapshot, latest: SharedFinanceMonth) -> some View {
         if layout == .sidebar {
-            MacFinanceDashboard(snapshot: snapshot, latest: latest, filter: filter, brief: briefCard) { openTile = $0 }
+            MacFinanceDashboard(snapshot: snapshot, latest: latest, filter: filter, brief: briefCard, openPoints: openPoints) { openTile = $0 }
         } else {
-            phoneList(snapshot, latest: latest)
-        }
-    }
-
-    private func phoneList(_ snapshot: FinanceSnapshot, latest: SharedFinanceMonth) -> some View {
-        let history = snapshot.history(filter: filter)
-        let reported = FinanceHome.reportedMonth(for: latest, live: snapshot.live)
-        let summary = snapshot.summary(for: reported, filter: filter)
-        let period = reported.period ?? YearMonth(containing: .now)
-        return List {
-            if snapshot.owners.count > 1 {
-                Section {
-                    Picker("Whose", selection: $filter) {
-                        Text("All").tag(OwnerFilter.all)
-                        ForEach(snapshot.owners) { owner in
-                            Text(owner.name).tag(OwnerFilter.owner(owner))
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets())
-                }
-            }
-
-            Section {
-                NetWorthCard(
-                    title: reported.title,
-                    netWorth: summary.netWorth,
-                    delta: history.delta(.netWorth, at: period),
-                    series: history.series(.netWorth, through: period, last: 12)
-                )
-                .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
-            }
-
-            if let card = briefCard {
-                Section {
-                    card
-                        .listRowInsets(EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16))
-                }
-            }
-
-            if !latest.isClosed {
-                Section {
-                    NavigationLink {
-                        MonthEntryView(month: latest)
-                    } label: {
-                        MonthProgressRow(month: latest, progress: snapshot.progress(of: latest))
-                    }
-                }
-            }
-
-            Section {
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                    ForEach(BalanceTile.allCases) { tile in
-                        // Health only for a household with an FSA/HSA, so
-                        // the grid doesn't grow an empty tile for everyone else.
-                        if tile != .health || summary.health != 0 {
-                            Button {
-                                openTile = tile
-                            } label: {
-                                SummaryTile(title: tile.title, value: tile.value(in: summary), symbol: tile.symbolName, opensDetail: true)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                }
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets())
-            } footer: {
-                Text("Owed is this month's card spend plus what's left on the loans. Tap a figure for what makes it up.")
-            }
+            PhoneSummary(
+                snapshot: snapshot,
+                latest: latest,
+                filter: $filter,
+                brief: briefCard,
+                openReport: { openReport(reportScope(snapshot), snapshot) },
+                openBudget: openBudget,
+                setBudget: { settingBudget = .init(month: latest, category: nil) },
+                openPoints: openPoints
+            ) { openTile = $0 }
         }
     }
 
@@ -257,6 +217,22 @@ struct SummaryView: View {
         )
     }
 
+    private func openReport(_ scope: ReportScope?, _ snapshot: FinanceSnapshot) {
+        if let scope { report = FinanceReportWindowValue(scope: scope, ownerName: reportOwnerName(snapshot)) }
+    }
+
+    /// Spending, on its Budget view.
+    private func openBudget() {
+        spendingMode = .budget
+        openSection("spending")
+    }
+
+    /// Holdings, on its Points list.
+    private func openPoints() {
+        HoldingsModeRequest.shared.showsPoints = true
+        openSection("holdings")
+    }
+
     private func startFirstMonth() {
         let household = FinanceHouseholdResolver.forWriting(in: context, container: container)
         MonthRollover.startNextMonth(in: household)
@@ -264,81 +240,31 @@ struct SummaryView: View {
     }
 }
 
-/// The big number, its change on last month, and a year's line.
-private struct NetWorthCard: View {
-    let title: String
-    let netWorth: Double
-    let delta: Double?
-    let series: [FinanceHistory.Value]
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Net worth · \(title)")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-            Text(FinanceFormat.money(netWorth))
-                .font(.system(size: 38, weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .contentTransition(.numericText())
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-            if let delta {
-                HStack(spacing: 4) {
-                    DeltaText(delta: delta)
-                    Text(delta.rounded() == 0 ? "No change on last month" : "on last month")
-                        .foregroundStyle(.secondary)
-                }
-                .font(.subheadline)
-            }
-            if series.count > 1 {
-                Chart(series) { point in
-                    LineMark(
-                        x: .value("Month", point.period.start, unit: .month),
-                        y: .value("Net worth", point.value)
-                    )
-                    .interpolationMethod(.monotone)
-                    .foregroundStyle(FinanceTrackerModule.accent.color)
-                    PointMark(
-                        x: .value("Month", point.period.start, unit: .month),
-                        y: .value("Net worth", point.value)
-                    )
-                    .symbolSize(20)
-                    .foregroundStyle(FinanceTrackerModule.accent.color)
-                }
-                .chartYScale(domain: .automatic(includesZero: false))
-                .chartYAxis(.hidden)
-                .chartXAxis {
-                    AxisMarks(values: .stride(by: .month)) { _ in
-                        AxisValueLabel(format: .dateTime.month(.narrow))
-                    }
-                }
-                .frame(height: 120)
-                .padding(.top, 8)
-            }
-        }
-    }
-}
-
 /// "Finish September · 20 of 32 updated" with a bar.
 struct MonthProgressRow: View {
     let month: SharedFinanceMonth
-    let progress: MonthProgress
+    let checklist: MonthChecklist
+
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+        VStack(alignment: .leading, spacing: 12) {
+            layout {
                 Text("Finish \(month.monthName)")
-                    .fontWeight(.semibold)
-                Spacer()
-                Text(progress.label)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .lookFont(17, .semibold, tracking: -0.2)
+                if !typeSize.isAccessibilitySize { Spacer() }
+                Text(checklist.label)
+                    .lookFont(14, relativeTo: .footnote)
+                    .foregroundStyle(Look.secondary)
                     .monospacedDigit()
             }
-            ProgressView(value: progress.fraction)
-                .tint(FinanceTrackerModule.accent.color)
+            LookBar(checklist.fraction)
         }
-        .padding(.vertical, 4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -356,6 +282,7 @@ private struct MacFinanceDashboard: View {
     let filter: OwnerFilter
     /// "<Month> in brief", between the net worth and the month's progress.
     let brief: MonthBriefCard?
+    let openPoints: () -> Void
     let open: (BalanceTile) -> Void
 
     private var accent: Color { FinanceTrackerModule.accent.color }
@@ -382,7 +309,7 @@ private struct MacFinanceDashboard: View {
                 }
 
                 if !latest.isClosed {
-                    progressCard(snapshot.progress(of: latest))
+                    progressCard(snapshot.checklist(of: latest))
                 }
 
                 VStack(alignment: .leading, spacing: 10) {
@@ -402,6 +329,25 @@ private struct MacFinanceDashboard: View {
                     Text("Owed is this month's card spend plus what's left on the loans.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                }
+
+                let points = snapshot.openPointsAccounts(filter: filter)
+                if !points.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Text("Points")
+                                .font(.title3.weight(.semibold))
+                            Spacer()
+                            Button("All Points Accounts", action: openPoints)
+                                .buttonStyle(.borderless)
+                                .tint(accent)
+                        }
+                        VStack(alignment: .leading, spacing: 10) {
+                            PointsSummaryRows(accounts: points)
+                        }
+                        .padding(16)
+                        .background(.background.secondary, in: .rect(cornerRadius: 14))
+                    }
                 }
             }
             .padding(24)
@@ -471,7 +417,7 @@ private struct MacFinanceDashboard: View {
         .background(.background.secondary, in: .rect(cornerRadius: 18))
     }
 
-    private func progressCard(_ progress: MonthProgress) -> some View {
+    private func progressCard(_ progress: MonthChecklist) -> some View {
         HStack(spacing: 16) {
             Gauge(value: progress.fraction) {
                 EmptyView()
@@ -494,7 +440,7 @@ private struct MacFinanceDashboard: View {
             } label: {
                 Text("Continue")
             }
-            .buttonStyle(.borderedProminent)
+            .moduleProminentAction()
             .tint(accent)
         }
         .padding(16)

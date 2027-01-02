@@ -1,3 +1,4 @@
+import Core
 import Foundation
 import Testing
 @testable import MealTracker
@@ -59,6 +60,43 @@ private let history: [PlannedMeal] = (1...28).flatMap { ago -> [PlannedMeal] in
     ])
     #expect(MealSuggestionEngine.openSlots(in: thisWeek.previous, meals: meals, roster: household, today: today).isEmpty)
     #expect(MealSuggestionEngine.openSlots(in: nextWeek, meals: meals, roster: household, today: today).count == 14)
+}
+
+@Test func breakfastIsOnlySuggestedToWhoeverPlansIt() throws {
+    func breakfasts(_ meals: [PlannedMeal], _ ideas: [MealIdea] = []) -> [MealOpenSlot] {
+        engine(meals, ideas).suggest().filter { $0.ref.slot == .breakfast }
+    }
+    #expect(breakfasts(history, [idea("Waffles", "Quick")]).isEmpty)
+    let porridge = [meal("Porridge", "2026-12-15", .breakfast), meal("Toast", "2026-12-16", .breakfast)]
+    let had = breakfasts(history + porridge)
+    #expect(!had.isEmpty && had.flatMap(\.candidates).allSatisfy { ["Porridge", "Toast"].contains($0.title) }, "Not last night's curry")
+    #expect(had.allSatisfy { $0.pick != nil }, "No line for one with nothing to put in it")
+    let filed = breakfasts(history, [idea("Yogurt", "Breakfast"), idea("Waffles", "Quick")])
+    #expect(Set(filed.flatMap(\.candidates).map(\.title)) == ["Yogurt"])
+    #expect(!engine(history, [idea("Yogurt", "Breakfast")]).suggest().contains { $0.ref.slot != .breakfast && $0.pick?.title == "Yogurt" })
+}
+
+@Test func anExtraIsNeitherOpenNorAHabit() {
+    let snack = (1...3).map { PlannedMeal(id: "s\($0)", day: today.adding(days: -7 * $0), slot: .extra, title: "Crisps", slotKey: "k") }
+    let slots = engine(history + snack).suggest()
+    #expect(!slots.contains { $0.ref.slot == .extra })
+    #expect(!slots.flatMap(\.candidates).contains { $0.title == "Crisps" })
+}
+
+@MainActor
+@Test func aSuggestionBringsItsIdeasStepsUnlessTurnedDown() throws {
+    let steps = [PrepStep(.soak, "beans", PrepStep.nightBefore), PrepStep(.chop, "", .before(minutes: 60))]
+    var chilli = idea("Chilli")
+    chilli.prep = steps
+    var draft = MealSuggestionDraft(engine([], [chilli]).suggest())
+    let ref = try #require(draft.accepted.first { $0.title == "Chilli" }?.ref)
+    draft.toggle(steps[1].id, ref)
+    let accepted = try #require(draft.accepted.first { $0.ref == ref })
+    #expect(accepted.prep == [steps[0]])
+    let desk = makeDesk()
+    #expect(desk.add([accepted], today: today) == 1)
+    let saved = try shelf(desk).plan(ref).meals[0].prep
+    #expect(saved.isSame(as: [steps[0]]) && saved[0].id != steps[0].id, "A copy")
 }
 
 // MARK: - What it learns
@@ -152,13 +190,13 @@ private let history: [PlannedMeal] = (1...28).flatMap { ago -> [PlannedMeal] in
 /// and half of one now; the limit leaves room for a slow machine.
 @Test func yearsOfMealsAreNoSlower() {
     let meals = (1...1_100).flatMap { ago in
-        MealSlot.allCases.map { PlannedMeal(id: "\(ago)\($0)", day: today.adding(days: -ago), slot: $0, title: "Meal \(ago % 90) + Side \(ago % 7)") }
+        MealSlot.daily.map { PlannedMeal(id: "\(ago)\($0)", day: today.adding(days: -ago), slot: $0, title: "Meal \(ago % 90) + Side \(ago % 7)") }
     }
     let ideas = (1...90).map { idea("Meal \($0)", "Kind \($0 % 8)", order: Double($0)) }
     let started = ContinuousClock.now
     let slots = engine(meals, ideas).suggest()
     let took = ContinuousClock.now - started
-    #expect(slots.count == 14 && took < .seconds(4), "\(took)")
+    #expect(slots.count == 21 && took < .seconds(4), "\(took)")
 }
 
 // MARK: - With less to go on

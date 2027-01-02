@@ -12,7 +12,7 @@ struct RoutineEditorView: View {
 
     var body: some View {
         SheetStack {
-            Form {
+            ModuleForm {
                 Section {
                     TextField("Routine Name", text: $name)
                 }
@@ -35,6 +35,7 @@ struct RoutineEditorView: View {
                     }
                 }
             }
+            .phonePage()
             .toolbar {
                 ToolbarItem(placement: .navigation) {
                     EditButton()

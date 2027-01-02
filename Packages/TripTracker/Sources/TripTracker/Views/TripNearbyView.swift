@@ -16,6 +16,8 @@ struct TripNearbyView: View {
     @Environment(\.tripAdvisor) private var advisor
     @Environment(\.tripAdvisorEnabled) private var advisorEnabled
 
+    @Environment(\.moduleLayout) private var layout
+
     // All of the trip's items, not just its ideas: a day's stops are what
     // "Near Day N" measures from. Fetched rather than read off `trip.items` so
     // an idea added to a day here drops out of the list straight away — the
@@ -66,7 +68,24 @@ struct TripNearbyView: View {
     var body: some View {
         let ideas = self.ideas
         Group {
-            if ideas.isEmpty {
+            if ideas.isEmpty, layout == .tabs {
+                CardPage {
+                    EmptyStateCard(
+                        "No ideas to rank",
+                        message: "Ideas you save for this trip show up here, closest first, with how long each is on foot.",
+                        button: "Add an idea",
+                        action: canEdit ? { present(.newItem(day: SharedItineraryItem.unassignedDayIndex)) } : nil
+                    )
+                    if offersSuggestions {
+                        Button {
+                            present(.suggestions(day: nil))
+                        } label: {
+                            RowCard { LookRow("Suggest Places", systemImage: "sparkles") }
+                        }
+                        .buttonStyle(.pressable)
+                    }
+                }
+            } else if ideas.isEmpty {
                 ContentUnavailableView {
                     Label("No ideas to rank", systemImage: "location.magnifyingglass")
                 } description: {
@@ -120,7 +139,7 @@ struct TripNearbyView: View {
         let target = origin.flatMap { NearbyIdeas.targetDay(for: $0, dates: trip.dates, asOf: now) }
         let choices = IdeaDays.choices(for: trip.dates, asOf: now)
 
-        return List {
+        return ModuleList {
             Section {
                 originPicker(origin: origin, days: days)
             } footer: {
@@ -187,7 +206,7 @@ struct TripNearbyView: View {
                                 if canEdit {
                                     Text("Add place")
                                         .font(.caption)
-                                        .foregroundStyle(TripTrackerModule.accent.color)
+                                        .foregroundStyle(.moduleAccent)
                                 }
                             }
                             .contentShape(.rect)
@@ -201,6 +220,7 @@ struct TripNearbyView: View {
                 }
             }
         }
+        .phonePage()
     }
 
     // MARK: - Origin
@@ -233,7 +253,7 @@ struct TripNearbyView: View {
                 }
             }
             .pickerStyle(.menu)
-            .tint(TripTrackerModule.accent.color)
+            .moduleTint()
         }
         HStack {
             if isLocating {
@@ -299,6 +319,7 @@ struct NearbyRow: View {
     let add: (Int) -> Void
     let directions: () -> Void
     let open: () -> Void
+    @Environment(\.moduleLayout) private var layout
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -307,10 +328,10 @@ struct NearbyRow: View {
                     IdeaIcon(kind: item.kind)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.title)
-                            .fontWeight(.semibold)
+                            .fontWeight(layout == .tabs ? .medium : .semibold)
                         Text(estimate.summary())
                             .font(.subheadline)
-                            .foregroundStyle(TripTrackerModule.accent.color)
+                            .foregroundStyle(layout == .tabs ? AnyShapeStyle(Look.ink) : AnyShapeStyle(.moduleAccent))
                             .monospacedDigit()
                         let parts = [item.detail, item.address].filter { !$0.isEmpty }
                         if !parts.isEmpty {
@@ -337,7 +358,7 @@ struct NearbyRow: View {
                             Label(isToday ? "Add to Today" : "Add to Day \(target + 1)", systemImage: "calendar.badge.plus")
                                 .frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.borderedProminent)
+                        .moduleProminentAction()
                     } else {
                         Menu {
                             ForEach(choices) { choice in
@@ -347,17 +368,19 @@ struct NearbyRow: View {
                             Label("Add to Day", systemImage: "calendar.badge.plus")
                                 .frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.borderedProminent)
+                        .moduleProminentAction()
                     }
                 }
                 Button(action: directions) {
                     Label("Directions", systemImage: "arrow.triangle.turn.up.right.diamond.fill")
                         .frame(maxWidth: choices.isEmpty ? .infinity : nil)
                 }
-                .buttonStyle(.bordered)
+                .moduleSecondaryAction()
             }
             .font(.subheadline)
-            .tint(TripTrackerModule.accent.color)
+            .controlSize(layout == .tabs ? .large : .regular)
+            .buttonBorderShape(layout == .tabs ? .capsule : .automatic)
+            .moduleTint()
         }
         .padding(.vertical, 4)
     }

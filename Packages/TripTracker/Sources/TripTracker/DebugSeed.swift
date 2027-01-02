@@ -23,7 +23,10 @@ public enum TripDebugSeed {
 
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: now)
-        func day(_ offset: Int) -> Date { calendar.date(byAdding: .day, value: offset, to: today) ?? today }
+        // `-TripSeedShift 10` starts them all that much later, so the trip under
+        // way is one coming up instead.
+        let shift = UserDefaults.standard.integer(forKey: "TripSeedShift")
+        func day(_ offset: Int) -> Date { calendar.date(byAdding: .day, value: offset + shift, to: today) ?? today }
         func at(_ offset: Int, _ hour: Int, _ minute: Int = 0) -> Date {
             calendar.date(bySettingHour: hour, minute: minute, second: 0, of: day(offset)) ?? day(offset)
         }
@@ -164,16 +167,16 @@ public enum TripDebugSeed {
         try? context.saveIfNeeded()
     }
 
-    /// The Split face's sample: Saloni as a share participant's snapshot row
+    /// The Split face's sample: Sam as a share participant's snapshot row
     /// (on an unshared simulator trip she reads as having left — the state a
     /// row is kept for), Alex without the app, an expense in every split mode,
     /// one before the trip, and a payment.
     private static func seedSplit(on trip: SharedTrip, context: NSManagedObjectContext, at: (Int, Int, Int) -> Date, asOf now: Date) {
         trip.currencyCode = "EUR"
         let me = PersonKey.owner
-        let saloni = PersonKey.participant(recordName: "_seedSaloni")
-        let saloniRow = SharedTripPerson(context: context, key: saloni, name: "Saloni", kind: .participant, asOf: now)
-        saloniRow.trip = trip
+        let sam = PersonKey.participant(recordName: "_seedSam")
+        let samRow = SharedTripPerson(context: context, key: sam, name: "Sam", kind: .participant, asOf: now)
+        samRow.trip = trip
         let alexRow = SharedTripPerson(context: context, manualName: "Alex", asOf: now)
         alexRow.sortOrder = 1
         alexRow.trip = trip
@@ -181,11 +184,11 @@ public enum TripDebugSeed {
 
         typealias Entry = ExpenseSplit.Entry
         let expenses: [(String, Int64, PersonKey, ExpenseSplit, ExpenseCategory, Date)] = [
-            ("Hotel de Russie deposit", 60_000, me, .equal([me, saloni]), .stay, at(-30, 10, 0)),
-            ("Vatican tickets", 10_200, me, ExpenseSplit(mode: .exact, entries: [Entry(key: me, value: 3_400), Entry(key: saloni, value: 3_400), Entry(key: alex, value: 3_400)]), .activity, at(-1, 8, 30)),
-            ("Dinner at Da Enzo", 23_640, saloni, .equal([me, saloni, alex]), .food, at(-1, 21, 0)),
-            ("Taxi to Trastevere", 3_800, alex, ExpenseSplit(mode: .shares, entries: [Entry(key: me, value: 2), Entry(key: saloni, value: 1), Entry(key: alex, value: 1)]), .transport, at(0, 19, 30)),
-            ("Market groceries", 4_560, me, ExpenseSplit(mode: .percent, entries: [Entry(key: me, value: 5_000), Entry(key: saloni, value: 3_000), Entry(key: alex, value: 2_000)]), .shopping, at(0, 11, 0)),
+            ("Hotel de Russie deposit", 60_000, me, .equal([me, sam]), .stay, at(-30, 10, 0)),
+            ("Vatican tickets", 10_200, me, ExpenseSplit(mode: .exact, entries: [Entry(key: me, value: 3_400), Entry(key: sam, value: 3_400), Entry(key: alex, value: 3_400)]), .activity, at(-1, 8, 30)),
+            ("Dinner at Da Enzo", 23_640, sam, .equal([me, sam, alex]), .food, at(-1, 21, 0)),
+            ("Taxi to Trastevere", 3_800, alex, ExpenseSplit(mode: .shares, entries: [Entry(key: me, value: 2), Entry(key: sam, value: 1), Entry(key: alex, value: 1)]), .transport, at(0, 19, 30)),
+            ("Market groceries", 4_560, me, ExpenseSplit(mode: .percent, entries: [Entry(key: me, value: 5_000), Entry(key: sam, value: 3_000), Entry(key: alex, value: 2_000)]), .shopping, at(0, 11, 0)),
             ("Gelato at Giolitti", 1_200, me, .equal([me, alex]), .food, at(0, 16, 0)),
         ]
         for (title, amount, payer, split, category, date) in expenses {

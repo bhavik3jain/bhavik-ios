@@ -17,13 +17,15 @@ struct MealCandidate: Identifiable, Equatable, Sendable {
     let category: String
     /// Nobody has ever had it, as far as the plan knows.
     var isNew = false
+    /// The steps of the idea it is, which come along when it's planned.
+    var prep: [PrepStep] = []
 
     static func == (lhs: MealCandidate, rhs: MealCandidate) -> Bool {
         lhs.id == rhs.id && lhs.title == rhs.title && lhs.facts == rhs.facts && lhs.reason == rhs.reason
     }
 }
 
-/// An open lunch or dinner and what could go in it.
+/// An open meal and what could go in it.
 struct MealOpenSlot: Identifiable, Equatable, Sendable {
     let ref: MealSlotRef
     /// Best first, each a different dish. Empty when everything there is has
@@ -40,7 +42,9 @@ struct MealOpenSlot: Identifiable, Equatable, Sendable {
 }
 
 /// Works out a week's open lunches and dinners from the four weeks before and
-/// the household's ideas.
+/// the household's ideas. Breakfasts too, for a household that plans them, and
+/// only from what it has for breakfast. Extras never: there's no such thing as
+/// an empty one.
 ///
 /// Plain rules, the same answer every time, and everything it says is counted
 /// here: Apple Intelligence only chooses among these candidates and words the
@@ -50,6 +54,8 @@ struct MealSuggestionEngine: Sendable {
     static let weeks = 4
     /// A dish had or planned this many days either side is left out.
     static let gap = 5
+    /// The same for breakfast, where the same thing twice a week is usual.
+    static let breakfastGap = 1
 
     private struct Had: Sendable {
         let day: MealDay
@@ -119,8 +125,9 @@ struct MealSuggestionEngine: Sendable {
         /// By anyone, as the Ideas list says it.
         let last: MealDay?
         let isPlannedAgain: Bool
-        /// 1 for always at lunch, 0 for always at dinner, nil for unknown.
-        let lunchShare: Double?
+        /// How much of the time it was had at each: 1 for always. Nil for
+        /// unknown.
+        let shares: [MealSlot: Double]?
     }
 
     init(meals: [PlannedMeal], ideas: [MealIdea], roster: MealRoster, week: MealWeek, today: MealDay) {
@@ -128,12 +135,12 @@ struct MealSuggestionEngine: Sendable {
         self.today = today
         self.roster = roster
         hasIdeas = !ideas.isEmpty
-        open = Self.openSlots(in: week, meals: meals, roster: roster, today: today)
+        open = Self.openSlots(in: week, meals: meals, ideas: ideas, roster: roster, today: today)
         let end = min(week.start, today)
         self.end = end
 
-        let slots = Dictionary(grouping: meals) { MealSlotRef(day: $0.day, slot: $0.slot) }
-            .map { MealSlotPlan(day: $0.key.day, slot: $0.key.slot, meals: $0.value, roster: roster) }
+        let slots = Dictionary(grouping: meals.filter { $0.slot != .extra }, by: \.ref)
+            .map { MealSlotPlan($0.key, meals: $0.value, roster: roster) }
         // The same few titles, over and over.
         var dishes: [String: MealDish] = [:]
         func dish(_ title: String) -> MealDish {
@@ -148,7 +155,7 @@ struct MealSuggestionEngine: Sendable {
                 Had(day: plan.day, slot: plan.slot, dish: dish($0.title), title: $0.title)
             }
         }
-        .sorted { ($0.day, $0.slot.rawValue, $0.title) < ($1.day, $1.slot.rawValue, $1.title) }
+        .sorted { ($0.day, $0.slot.order, $0.title) < ($1.day, $1.slot.order, $1.title) }
         let start = end.adding(days: -7 * Self.weeks)
         had = all.filter { $0.day < today }
         recent = had.filter { $0.day >= start && $0.day < end }
@@ -163,10 +170,18 @@ struct MealSuggestionEngine: Sendable {
         pool = Self.pool(had: had, recent: recent, planned: all, everyones: everyones, ideas: ideas, today: today)
     }
 
-    /// The slots from today on with nothing decided, in order.
-    static func openSlots(in week: MealWeek, meals: [PlannedMeal], roster: MealRoster, today: MealDay) -> [MealSlotRef] {
-        MealBoard(meals, week: week, roster: roster, today: today).days
-            .filter { !$0.isPast }.flatMap(\.slots).filter(\.isOpen).map(\.ref)
+    /// The slots from today on with nothing decided, in order. A breakfast is
+    /// only open to a household that has planned one or keeps ideas for them:
+    /// to the rest, seven empty ones a week aren't seven things left to do.
+    static func openSlots(in week: MealWeek, meals: [PlannedMeal], ideas: [MealIdea] = [], roster: MealRoster, today: MealDay) -> [MealSlotRef] {
+        let hasBreakfast = plansBreakfast(meals: meals, ideas: ideas)
+        return MealBoard(meals, week: week, roster: roster, today: today).days
+            .filter { !$0.isPast }.flatMap(\.daily)
+            .filter { $0.isOpen && ($0.slot != .breakfast || hasBreakfast) }.map(\.ref)
+    }
+
+    static func plansBreakfast(meals: [PlannedMeal], ideas: [MealIdea]) -> Bool {
+        meals.contains { $0.slot == .breakfast && $0.state == .planned } || ideas.contains(where: \.isBreakfast)
     }
 
     /// Nothing to go by at all.
@@ -199,7 +214,7 @@ struct MealSuggestionEngine: Sendable {
         struct Scored { let candidate: MealCandidate; let score: Double }
         let ranked = open.map { ref -> [Scored] in
             var scored: [(order: Int, item: Scored)] = []
-            for (order, dish) in pool.enumerated() where !isTooSoon(dish.dish, for: ref) {
+            for (order, dish) in pool.enumerated() where !isTooSoon(dish.dish, for: ref) && suits(dish, ref.slot) {
                 let score = score(dish, for: ref) - 4 * Double(seen[dish.dish.key] ?? 0) + (wanted.contains(dish.dish.key) ? 10 : 0)
                 scored.append((order, Scored(candidate: candidate(dish, for: ref), score: score)))
             }
@@ -237,7 +252,8 @@ struct MealSuggestionEngine: Sendable {
         // Last, so they don't take a meal from a night that's at home.
         fill(Array(open.indices))
 
-        return open.indices.map { index in
+        // A breakfast with nothing to put in it isn't worth a line saying so.
+        return open.indices.filter { open[$0].slot != .breakfast || picks[$0] != nil }.map { index in
             MealOpenSlot(
                 ref: open[index],
                 candidates: ranked[index].map(\.candidate),
@@ -252,7 +268,14 @@ struct MealSuggestionEngine: Sendable {
 
     /// Had or planned within a few days of it, or anywhere in the week.
     private func isTooSoon(_ dish: MealDish, for ref: MealSlotRef) -> Bool {
-        nearby.contains { (week.contains($0.day) || abs($0.day.days(until: ref.day)) <= Self.gap) && $0.dish.repeats(dish) }
+        let gap = ref.slot == .breakfast ? Self.breakfastGap : Self.gap
+        return nearby.contains { (week.contains($0.day) || abs($0.day.days(until: ref.day)) <= gap) && $0.dish.repeats(dish) }
+    }
+
+    /// Breakfast is only ever something they have for breakfast. The other way
+    /// round it only counts against a dish (`score`).
+    private func suits(_ dish: Dish, _ slot: MealSlot) -> Bool {
+        slot != .breakfast || dish.shares?[.breakfast] ?? 0 > 0
     }
 
     /// On how many of the last few of that weekday it was had at that meal.
@@ -266,8 +289,8 @@ struct MealSuggestionEngine: Sendable {
         if hits > 1 { score += 2 + 4 * Double(hits) / Double(span) } else if hits == 1 { score += 0.5 }
         score += 0.5 * Double(min(dish.days.count, 4))
         // Pancakes for dinner, when they've only ever been lunch.
-        if let share = dish.lunchShare {
-            let fit = ref.slot == .lunch ? share : 1 - share
+        if let shares = dish.shares {
+            let fit = shares[ref.slot] ?? 0
             score += fit == 0 ? -4 : 2 * fit
         }
         // Longer ago is better, and an idea never had counts as long ago.
@@ -297,7 +320,8 @@ struct MealSuggestionEngine: Sendable {
             timesHad: times,
             isIdea: dish.idea != nil,
             category: dish.idea?.category ?? "",
-            isNew: dish.last == nil
+            isNew: dish.last == nil,
+            prep: dish.idea?.prep ?? []
         )
     }
 
@@ -356,10 +380,10 @@ struct MealSuggestionEngine: Sendable {
 
     private static func pool(had: [Had], recent: [Had], planned: [Had], everyones: [Had], ideas: [MealIdea], today: MealDay) -> [Dish] {
         let (hadLog, recentLog, plannedLog, everyonesLog) = (Log(had), Log(recent), Log(planned), Log(everyones))
-        func lunchShare(_ days: [Had]) -> Double? {
-            days.isEmpty ? nil : Double(days.count { $0.slot == .lunch }) / Double(days.count)
+        func shares(_ days: [Had]) -> [MealSlot: Double]? {
+            days.isEmpty ? nil : Dictionary(grouping: days, by: \.slot).mapValues { Double($0.count) / Double(days.count) }
         }
-        func dish(_ dish: MealDish, title: String, subject: String? = nil, idea: MealIdea?, order: Int, share: Double? = nil) -> Dish {
+        func dish(_ dish: MealDish, title: String, subject: String? = nil, idea: MealIdea?, order: Int, share: [MealSlot: Double]? = nil) -> Dish {
             let (days, anyones) = (hadLog.days(of: dish), everyonesLog.days(of: dish))
             return Dish(
                 dish: dish,
@@ -370,7 +394,7 @@ struct MealSuggestionEngine: Sendable {
                 days: recentLog.days(of: dish),
                 last: anyones.filter { $0.day < today }.map(\.day).max(),
                 isPlannedAgain: anyones.contains { $0.day >= today },
-                lunchShare: lunchShare(days) ?? share
+                shares: shares(days) ?? share
             )
         }
 
@@ -395,7 +419,7 @@ struct MealSuggestionEngine: Sendable {
                 subject: variant == nil ? nil : idea.title,
                 idea: idea,
                 order: found.count,
-                share: siblings[MealText.folded(idea.category)].flatMap(lunchShare)
+                share: idea.isBreakfast ? [.breakfast: 1] : siblings[MealText.folded(idea.category)].flatMap(shares)
             ))
         }
         for meal in recent.reversed() where keys.insert(meal.dish.key).inserted {

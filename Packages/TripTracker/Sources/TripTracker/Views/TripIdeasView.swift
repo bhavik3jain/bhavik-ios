@@ -14,6 +14,8 @@ struct TripIdeasView: View {
     @Environment(\.tripAdvisor) private var advisor
     @Environment(\.tripAdvisorEnabled) private var advisorEnabled
 
+    @Environment(\.moduleLayout) private var layout
+
     // Fetched, not read off `trip.items`: moving an idea onto a day changes
     // the item's `dayIndex`, which the trip — the only object this screen
     // would otherwise be watching — never hears about, so the row stayed put
@@ -54,7 +56,17 @@ struct TripIdeasView: View {
     }
 
     var body: some View {
-        if ideas.isEmpty {
+        if ideas.isEmpty, layout == .tabs {
+            CardPage {
+                EmptyStateCard(
+                    "No ideas yet",
+                    message: "Somewhere you might go but haven't given a day. Keep them here, and move one onto a day when you decide.",
+                    button: "Add an idea",
+                    action: canEdit ? { present(.newItem(day: SharedItineraryItem.unassignedDayIndex)) } : nil
+                )
+                if offersSuggestions { suggestRow }
+            }
+        } else if ideas.isEmpty {
             ContentUnavailableView {
                 Label("No ideas yet", systemImage: "lightbulb")
             } description: {
@@ -83,8 +95,17 @@ struct TripIdeasView: View {
         let choices = IdeaDays.choices(for: dates, asOf: now)
         let today = dates.dayIndex(of: now)
 
-        return List {
-            if canEdit {
+        return ModuleList {
+            // The phone's + already adds one.
+            if layout == .tabs, offersSuggestions {
+                Section {
+                    Button {
+                        present(.suggestions(day: nil))
+                    } label: {
+                        Label("Suggest Places", systemImage: "sparkles")
+                    }
+                }
+            } else if layout == .sidebar, canEdit {
                 Section {
                     Button {
                         present(.newItem(day: SharedItineraryItem.unassignedDayIndex))
@@ -116,7 +137,7 @@ struct TripIdeasView: View {
                                 } label: {
                                     Label("Today", systemImage: "calendar.badge.plus")
                                 }
-                                .tint(TripTrackerModule.accent.color)
+                                .moduleTint()
                             }
                         }
                         .swipeActions(edge: .trailing) {
@@ -147,6 +168,16 @@ struct TripIdeasView: View {
                 }
             }
         }
+        .phonePage()
+    }
+
+    private var suggestRow: some View {
+        Button {
+            present(.suggestions(day: nil))
+        } label: {
+            RowCard { LookRow("Suggest Places", systemImage: "sparkles") }
+        }
+        .buttonStyle(.pressable)
     }
 
     private func moveMenu(for item: SharedItineraryItem, choices: [IdeaDays.Choice]) -> some View {
@@ -177,6 +208,7 @@ struct IdeaRow: View {
     let choices: [IdeaDays.Choice]
     let move: (Int) -> Void
     let open: () -> Void
+    @Environment(\.moduleLayout) private var layout
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
@@ -184,9 +216,13 @@ struct IdeaRow: View {
                 HStack(alignment: .center, spacing: 12) {
                     IdeaIcon(kind: item.kind)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(item.title)
-                            .fontWeight(.semibold)
-                        subtitle
+                        if layout == .tabs {
+                            RowText(item.title, detail: ([item.detail, item.address] + (item.hasCoordinate ? [] : ["No place yet"])).filter { !$0.isEmpty }.joined(separator: " · "))
+                        } else {
+                            Text(item.title)
+                                .fontWeight(.semibold)
+                            subtitle
+                        }
                     }
                     Spacer(minLength: 6)
                 }
@@ -204,8 +240,8 @@ struct IdeaRow: View {
                 } label: {
                     Image(systemName: "calendar.badge.plus")
                         .font(.body)
-                        .foregroundStyle(TripTrackerModule.accent.color)
-                        .frame(width: 36, height: 36)
+                        .foregroundStyle(.moduleAccent)
+                        .frame(width: layout == .tabs ? 44 : 36, height: layout == .tabs ? 44 : 36)
                         .contentShape(.rect)
                 }
                 .menuIndicator(.hidden)
@@ -233,15 +269,36 @@ struct IdeaRow: View {
     }
 }
 
-/// The kind's symbol on a tinted tile — the ideas' and Nearby's leading mark.
+/// The kind's symbol: the ideas' and Nearby's leading mark.
 struct IdeaIcon: View {
     let kind: ItemKind
 
+    var body: some View { RowIcon(kind.symbolName) }
+}
+
+/// The mark a row starts with: a plain line icon on the phone, on a tinted tile
+/// on the Mac.
+struct RowIcon: View {
+    private let systemName: String
+    private let side: CGFloat
+    private let corner: CGFloat
+    @Environment(\.moduleLayout) private var layout
+
+    init(_ systemName: String, side: CGFloat = 34, corner: CGFloat = 9) {
+        self.systemName = systemName
+        self.side = side
+        self.corner = corner
+    }
+
     var body: some View {
-        Image(systemName: kind.symbolName)
-            .font(.subheadline)
-            .foregroundStyle(TripTrackerModule.accent.color)
-            .frame(width: 34, height: 34)
-            .background(TripTrackerModule.accent.color.opacity(0.14), in: RoundedRectangle(cornerRadius: 9))
+        if layout == .tabs {
+            LookIcon(systemName).frame(width: 26)
+        } else {
+            Image(systemName: systemName)
+                .font(.subheadline)
+                .foregroundStyle(TripTrackerModule.accent.color)
+                .frame(width: side, height: side)
+                .background(TripTrackerModule.accent.color.opacity(0.14), in: RoundedRectangle(cornerRadius: corner))
+        }
     }
 }

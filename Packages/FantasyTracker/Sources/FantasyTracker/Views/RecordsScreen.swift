@@ -17,11 +17,7 @@ struct RecordsScreen: View {
         NavigationStack {
             Group {
                 if records.people.isEmpty {
-                    ContentUnavailableView {
-                        Label("No records", systemImage: "trophy")
-                    } description: {
-                        Text("Titles, weekly wins and winnings add up here, season by season.")
-                    }
+                    ModuleEmpty("No records", systemImage: "trophy", message: "Titles, weekly wins and winnings add up here, season by season.")
                     .scrollsForRefresh()
                 } else if layout == .sidebar {
                     MacRecords(records: records) { opened = $0 }
@@ -31,13 +27,14 @@ struct RecordsScreen: View {
             }
             .refreshesFromCloud()
             .navigationTitle("Records")
+            .moduleScreen()
             .navigationDestination(item: $opened) { PersonView(personID: $0) }
             .debugOpensFirstItem { opened = records.sorted(by: .titles).first?.id }
         }
     }
 
     private func phoneList(_ records: FantasyRecords) -> some View {
-        List {
+        ModuleList {
             Section {
                 Picker("Sort by", selection: $sortRaw) {
                     ForEach(FantasyRecordSort.allCases) { Text($0.title).tag($0.rawValue) }

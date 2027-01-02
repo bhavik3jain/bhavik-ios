@@ -21,7 +21,7 @@ struct ExploreRootView: View {
         ModuleTabView(selection: $selection, sections: ExploreTrackerModule.sections) { _ in
             GuideListView()
         }
-        .tint(ExploreTrackerModule.accent.color)
+        .moduleTint()
         .task {
             let pins = GuidePins(context: context, container: container)
             // Both steps only look at this device's store, so both wait until

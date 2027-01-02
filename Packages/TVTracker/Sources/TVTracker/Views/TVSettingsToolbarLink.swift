@@ -1,7 +1,7 @@
 import Core
 import SwiftUI
 
-/// TV's settings on the phone: a gear at the leading edge of a library
+/// TV's settings on the phone: a gear beside the + of a library
 /// screen's navigation bar, pushing `TVSettingsView` onto that screen's stack.
 ///
 /// They used to be a tab, until the Lists tab made the bar six wide and iOS
@@ -14,7 +14,7 @@ struct TVSettingsToolbarLink: ToolbarContent {
 
     var body: some ToolbarContent {
         if layout == .tabs {
-            ToolbarItem(placement: .navigation) {
+            BarItem {
                 NavigationLink {
                     TVSettingsView()
                 } label: {

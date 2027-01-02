@@ -23,10 +23,10 @@ public enum FinanceTrackerModule {
     /// `context` and `container` are the module's own store, built in
     /// `BhavikApp.init()` — re-scoped onto the standard keys here so every
     /// view below reads `@Environment(\.managedObjectContext)` and
-    /// `\.financePersistentContainer`, exactly as Points does.
+    /// `\.financePersistentContainer`, exactly as Trips does.
     ///
     /// `section` is the Mac sidebar's selection, which picks the section in
-    /// place of a tab bar; leave it nil on the phone.
+    /// place of the section pill; leave it nil on the phone.
     @MainActor
     public static func rootView(
         context: NSManagedObjectContext,

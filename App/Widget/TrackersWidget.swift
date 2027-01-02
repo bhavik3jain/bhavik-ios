@@ -7,6 +7,7 @@ import WidgetKit
 struct MultitrackWidgets: WidgetBundle {
     var body: some Widget {
         TrackersWidget()
+        CardPerksWidget()
     }
 }
 

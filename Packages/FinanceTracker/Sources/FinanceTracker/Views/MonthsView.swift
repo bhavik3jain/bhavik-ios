@@ -30,14 +30,10 @@ struct MonthsView: View {
         NavigationStack {
             Group {
                 if snapshot.months.isEmpty {
-                    ContentUnavailableView {
-                        Label("No months yet", systemImage: "calendar")
-                    } description: {
-                        Text("Each month is a snapshot of every balance. Start one to begin.")
-                    } actions: {
+                    ModuleEmpty("No months yet", systemImage: "calendar", message: "Each month is a snapshot of every balance. Start one to begin.") {
                         if isEditable {
                             Button("Start \(YearMonth(containing: .now).title)") { startNextMonth() }
-                                .primaryActionStyle(tint: FinanceTrackerModule.accent.color)
+                                .modulePrimaryAction()
                         } else if snapshot.isWaitingForICloud {
                             ProgressView("Checking iCloud…")
                         }
@@ -49,9 +45,10 @@ struct MonthsView: View {
             }
             .refreshesFromCloud()
             .navigationTitle("Months")
+            .moduleScreen()
             .toolbar {
                 if layout == .sidebar {
-                    ToolbarItem(placement: .primaryAction) {
+                    BarItem {
                         Picker(selection: $metricRaw) {
                             ForEach(FinanceMetric.allCases) { option in
                                 Text(option.displayName).tag(option.rawValue)
@@ -64,7 +61,7 @@ struct MonthsView: View {
                     }
                     let years = FinanceReportData.reportYears(in: snapshot.months)
                     if !years.isEmpty {
-                        ToolbarItem(placement: .primaryAction) {
+                        BarItem {
                             Menu {
                                 ForEach(years, id: \.self) { year in
                                     Button("\(String(year)) in Review") { viewReport(.year(year)) }
@@ -87,13 +84,13 @@ struct MonthsView: View {
             }
             .toolbar {
                 if isEditable {
-                    ToolbarItem(placement: .primaryAction) {
+                    BarItem {
                         Button {
                             startNextMonth()
                         } label: {
-                            Image(systemName: "plus")
+                            Label(nextMonthLabel(snapshot), systemImage: "plus")
+                                .labelStyle(.iconOnly)
                         }
-                        .accessibilityLabel(nextMonthLabel(snapshot))
                     }
                 }
             }
@@ -109,7 +106,7 @@ struct MonthsView: View {
                     try? context.saveIfNeeded()
                 }
             } message: {
-                Text("Its balances, prices and budgets go with it. Transactions stay — they belong to their cards.")
+                Text("Its balances, points, prices and budgets go with it. Transactions stay — they belong to their cards.")
             }
         }
     }
@@ -136,7 +133,7 @@ struct MonthsView: View {
     private func phoneList(_ snapshot: FinanceSnapshot, isEditable: Bool) -> some View {
         let history = snapshot.history()
         let series = history.series(metric)
-        return List {
+        return ModuleList {
             Section {
                 // On the Mac this is a toolbar menu, not a list row.
                 if layout == .tabs {
@@ -164,7 +161,8 @@ struct MonthsView: View {
                             month: point.month,
                             value: point.summary.value(for: metric),
                             delta: history.delta(metric, at: point.period),
-                            upIsGood: metric != .cardSpend
+                            upIsGood: metric != .cardSpend,
+                            showsDelta: layout == .sidebar || point.month.isClosed || snapshot.checklist(of: point.month).fraction >= 1
                         )
                     }
                     .swipeActions(edge: .trailing) {
@@ -176,7 +174,7 @@ struct MonthsView: View {
                     }
                     .swipeActions(edge: .leading) {
                         Button("Report", systemImage: "doc.text") { viewReport(.month(point.period)) }
-                            .tint(FinanceTrackerModule.accent.color)
+                            .moduleTint()
                     }
                     .contextMenu {
                         Button("View Report", systemImage: "doc.text") { viewReport(.month(point.period)) }
@@ -255,19 +253,22 @@ private struct MonthRow: View {
     let value: Double
     let delta: Double?
     let upIsGood: Bool
+    /// Off on the phone for a month still being filled in: its balances start
+    /// at zero, and January read as $311,159 lost, in red.
+    var showsDelta = true
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
+        AcrossRow(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(month.title)
                     .fontWeight(.semibold)
                 if !month.isClosed {
                     Text("IN PROGRESS")
                         .font(.caption2.weight(.bold))
-                        .foregroundStyle(FinanceTrackerModule.accent.color)
+                        .foregroundStyle(.moduleAccent)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
-                        .background(FinanceTrackerModule.accent.color.opacity(0.15), in: Capsule())
+                        .background(.moduleAccent.opacity(0.15), in: Capsule())
                 }
             }
             Spacer()
@@ -275,8 +276,10 @@ private struct MonthRow: View {
                 Text(FinanceFormat.money(value))
                     .fontWeight(.semibold)
                     .monospacedDigit()
-                DeltaText(delta: delta, upIsGood: upIsGood)
-                    .font(.caption)
+                if showsDelta {
+                    DeltaText(delta: delta, upIsGood: upIsGood)
+                        .font(.caption)
+                }
             }
         }
         .padding(.vertical, 2)

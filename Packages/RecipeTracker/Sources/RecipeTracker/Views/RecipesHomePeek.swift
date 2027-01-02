@@ -28,7 +28,7 @@ struct RecipesHomePeek: View {
             } else {
                 VStack(alignment: .leading, spacing: 12) {
                     ForEach(items) { item in
-                        PeekRow(item.name, detail: item.detail, value: item.when, tint: RecipeColors.accentText)
+                        PeekRow(item.name, detail: item.detail, value: item.when)
                     }
                 }
             }

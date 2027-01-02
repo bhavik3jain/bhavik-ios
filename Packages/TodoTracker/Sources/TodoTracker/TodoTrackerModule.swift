@@ -27,10 +27,10 @@ public enum TodoTrackerModule {
     /// `context` and `container` are the module's own store, built in
     /// `BhavikApp.init()` — re-scoped onto the standard keys here so every
     /// view below reads `@Environment(\.managedObjectContext)` and
-    /// `\.todoPersistentContainer`, exactly as Points does.
+    /// `\.todoPersistentContainer`, exactly as Finance does.
     ///
     /// `section` is the Mac sidebar's selection, which picks the section in
-    /// place of a tab bar; leave it nil on the phone.
+    /// place of the section pill; leave it nil on the phone.
     @MainActor
     public static func rootView(
         context: NSManagedObjectContext,

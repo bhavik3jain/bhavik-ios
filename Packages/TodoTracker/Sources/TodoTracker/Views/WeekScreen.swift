@@ -18,6 +18,7 @@ struct WeekScreen: View {
     /// app is open gives way to the next.
     @State private var paged: TodoWeek?
     @State private var presentation = TodoPresentation()
+    @State private var isAdding = false
     @State private var hasScrolled = false
     @AppStorage("todo.showsSomeday") private var showsSomeday = true
 
@@ -41,8 +42,13 @@ struct WeekScreen: View {
                             }
                         }
                     } else {
-                        phoneList(board, shelf: shelf, canAdd: canAdd)
-                            .safeAreaInset(edge: .top, spacing: 0) { weekBar }
+                        // Not a safe area inset: with one, the list didn't know the
+                        // keyboard was there, and a to-do low in the day was typed
+                        // in behind it.
+                        VStack(spacing: 0) {
+                            weekBar(board, proxy: proxy)
+                            phoneList(board, shelf: shelf, canAdd: canAdd)
+                        }
                     }
                 }
                 .onAppear {
@@ -57,6 +63,7 @@ struct WeekScreen: View {
                 }
             }
             .navigationTitle(board.isCurrentWeek ? "This Week" : "Week")
+            .moduleScreen()
             .navigationBarTitleDisplayMode(.inline)
             .moduleSubtitle(TodoDayText.range(week))
             .toolbar {
@@ -71,38 +78,53 @@ struct WeekScreen: View {
                         .help(showsSomeday ? "Hide At Some Point" : "Show At Some Point")
                     }
                 }
-                ToolbarItem(placement: layout.secondaryToolbarPlacement) {
+                // The Mac types straight into the day; so can the phone, but the
+                // way to add is where every other tracker has it too.
+                if layout == .tabs, canAdd {
+                    BarItem {
+                        Button("New To-Do", systemImage: "plus") { isAdding = true }
+                    }
+                }
+                BarItem(layout.secondaryToolbarPlacement) {
                     ShareTodoListButton()
                 }
             }
         }
         .todoSheets($presentation)
+        .sheet(isPresented: $isAdding) { NewTodoView() }
         .keepsCurrent($today)
     }
 
     // MARK: - Which week
 
-    /// The phone's: under the title, where it stays put as the days scroll.
-    private var weekBar: some View {
-        HStack {
-            pageButton("Previous Week", symbol: "chevron.left", to: week.previous)
-            Spacer()
-            VStack(spacing: 2) {
+    /// The phone's: the week's days under the title, where they stay put as
+    /// the list scrolls. Tapping one goes to it.
+    private func weekBar(_ board: TodoBoard, proxy: ScrollViewProxy) -> some View {
+        VStack(spacing: 6) {
+            HStack {
+                pageButton("Previous Week", symbol: "chevron.left", to: week.previous)
+                Spacer(minLength: 0)
                 Text(TodoDayText.range(week))
-                    .font(.subheadline)
-                    .fontWeight(.semibold)
+                    .lookFont(15, .medium, relativeTo: .subheadline)
                     .monospacedDigit()
+                    .foregroundStyle(Look.secondary)
                 if week != currentWeek {
                     Button("This Week") { page(to: currentWeek) }
-                        .font(.caption)
+                        .font(.subheadline.weight(.semibold))
+                        .frame(minHeight: 44)
                 }
+                Spacer(minLength: 0)
+                pageButton("Next Week", symbol: "chevron.right", to: week.next)
             }
-            Spacer()
-            pageButton("Next Week", symbol: "chevron.right", to: week.next)
+            TodoWeekStrip(days: board.days) { day in
+                withAnimation { proxy.scrollTo(day, anchor: .top) }
+            }
         }
-        .padding(.horizontal)
-        .padding(.vertical, 8)
-        .background(.bar)
+        // Seven across have no room to grow past this, and it's always there.
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        .padding(.horizontal, Look.margin)
+        .padding(.bottom, 8)
+        .background(Look.page)
     }
 
     @ViewBuilder
@@ -118,7 +140,7 @@ struct WeekScreen: View {
         Button { page(to: week) } label: {
             Label(title, systemImage: symbol)
                 .labelStyle(.iconOnly)
-                .frame(minWidth: 32, minHeight: 32)
+                .frame(minWidth: layout == .sidebar ? 32 : 44, minHeight: layout == .sidebar ? 32 : 44)
                 .contentShape(.rect)
         }
         .help(title)
@@ -136,7 +158,7 @@ struct WeekScreen: View {
     // MARK: - The phone's list
 
     private func phoneList(_ board: TodoBoard, shelf: TodoShelf, canAdd: Bool) -> some View {
-        List {
+        ModuleList {
             ForEach(board.blocks, id: \.first?.day) { block in
                 Section {
                     ForEach(block) { day in
@@ -180,38 +202,88 @@ struct TodoDayHeader: View {
     let day: TodoBoard.Day
     /// A day gone by with nothing on it.
     var isCompact = false
+    @Environment(\.moduleLayout) private var layout
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(TodoDayText.weekday(day.day))
-                .fontWeight(isCompact ? .regular : .semibold)
-            Text(TodoDayText.date(day.day))
-                .fontWeight(.regular)
-                // Not `.secondary`, which would be a faint version of today's accent.
-                .foregroundStyle(Color.secondary)
-            Spacer(minLength: 8)
-            if day.isToday {
-                Text("Today")
-                    .font(.caption)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 2)
-                    .background(TodoTrackerModule.accent.color, in: .capsule)
-            } else if isCompact {
-                Text("Nothing")
-                    .foregroundStyle(.tertiary)
+        Group {
+            if typeSize.isAccessibilitySize, layout == .tabs {
+                VStack(alignment: .leading, spacing: 4) { parts }
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 6) { parts }
             }
         }
-        .font(.subheadline)
+        .font(layout == .sidebar || isCompact ? .subheadline : .headline)
         .foregroundStyle(style)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
     }
 
+    @ViewBuilder
+    private var parts: some View {
+        Text(TodoDayText.weekday(day.day))
+            .fontWeight(isCompact ? .regular : .semibold)
+        Text(TodoDayText.date(day.day))
+            .fontWeight(.regular)
+            // Not `.secondary`, which would be a faint version of today's accent.
+            .foregroundStyle(Color.secondary)
+        Spacer(minLength: 8)
+        if day.isToday {
+            Text("Today")
+                .font(.caption)
+                .fontWeight(.semibold)
+                .lineLimit(1)
+                .foregroundStyle(.white)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 2)
+                // Navy on the phone, like the chosen day above the list.
+                .background(LayoutColor(phone: Look.chosen, mac: TodoTrackerModule.accent.color), in: .capsule)
+        } else if isCompact {
+            Text("Nothing")
+                .foregroundStyle(.tertiary)
+        }
+    }
+
     private var style: AnyShapeStyle {
-        if day.isToday { return AnyShapeStyle(TodoTrackerModule.accent.color) }
+        if day.isToday { return AnyShapeStyle(LayoutColor(phone: Look.ink, mac: TodoTrackerModule.accent.color)) }
         return isCompact ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary)
+    }
+}
+
+/// The phone's week at a glance: seven days, today's in navy, a dot under the
+/// ones with something left to do.
+private struct TodoWeekStrip: View {
+    let days: [TodoBoard.Day]
+    let open: (TodoDay) -> Void
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(days) { day in
+                Button { open(day.day) } label: { face(day) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(day.spoken)
+            }
+        }
+    }
+
+    private func face(_ day: TodoBoard.Day) -> some View {
+        VStack(spacing: 4) {
+            Text(TodoDayText.letter(day.day))
+                .lookFont(12, .medium, relativeTo: .caption)
+                .foregroundStyle(day.isToday ? Look.Tone.navy.secondary : Look.secondary)
+            Text(TodoDayText.number(day.day))
+                .lookFont(18, .semibold, relativeTo: .headline)
+                .monospacedDigit()
+                .foregroundStyle(day.isToday ? Color.white : day.isPast ? Look.secondary : Look.ink)
+            Circle()
+                .fill(!day.hasOpen ? Color.clear : !day.overdue.isEmpty ? Color(hex: 0xFF7B70) : day.isToday ? Color.white : Look.ink)
+                .frame(width: 5, height: 5)
+        }
+        .padding(.vertical, 8)
+        .frame(maxWidth: 46, minHeight: 60)
+        .background(day.isToday ? Look.chosen : .clear, in: .rect(cornerRadius: 16, style: .continuous))
+        .frame(maxWidth: .infinity)
+        .contentShape(.rect)
     }
 }
 
@@ -265,7 +337,7 @@ struct OverdueLabel: View {
         Label("Overdue", systemImage: "exclamationmark.circle")
             .font(.caption)
             .fontWeight(.semibold)
-            .foregroundStyle(.orange)
+            .foregroundStyle(.moduleWarning)
             .accessibilityAddTraits(.isHeader)
     }
 }

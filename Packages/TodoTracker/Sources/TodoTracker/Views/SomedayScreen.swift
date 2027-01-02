@@ -15,6 +15,7 @@ struct SomedayScreen: View {
 
     @State private var today = TodoDay(.now)
     @State private var presentation = TodoPresentation()
+    @State private var isAdding = false
     @State private var showsDone = false
 
     var body: some View {
@@ -40,22 +41,31 @@ struct SomedayScreen: View {
             }
             .refreshesFromCloud()
             .navigationTitle("At Some Point")
+            .moduleScreen()
             .toolbar {
-                ToolbarItem(placement: layout.secondaryToolbarPlacement) {
+                // The Mac types straight into the day; so can the phone, but the
+                // way to add is where every other tracker has it too.
+                if layout == .tabs, canAdd {
+                    BarItem {
+                        Button("New To-Do", systemImage: "plus") { isAdding = true }
+                    }
+                }
+                BarItem(layout.secondaryToolbarPlacement) {
                     ShareTodoListButton()
                 }
             }
         }
         .todoSheets($presentation)
+        .sheet(isPresented: $isAdding) { NewTodoView(hasDay: false) }
         .keepsCurrent($today)
     }
 
     private func phoneList(_ someday: TodoSomeday, shelf: TodoShelf, canAdd: Bool) -> some View {
-        List {
+        ModuleList {
             if someday.isEmpty {
                 Section {
-                    SomedayEmpty()
-                        .listRowBackground(Color.clear)
+                    EmptyStateCard("Nothing waiting", message: "Keep what you'd like to get to here, with no day yet. Move it into the week when there's time for it.")
+                        .listRowInsets(EdgeInsets())
                 }
             }
             Section {
@@ -94,10 +104,6 @@ struct SomedayScreen: View {
 
 struct SomedayEmpty: View {
     var body: some View {
-        ContentUnavailableView {
-            Label("Nothing waiting", systemImage: "tray")
-        } description: {
-            Text("Keep what you'd like to get to here, with no day yet. Move it into the week when there's time for it.")
-        }
+        ModuleEmpty("Nothing waiting", systemImage: "tray", message: "Keep what you'd like to get to here, with no day yet. Move it into the week when there's time for it.")
     }
 }

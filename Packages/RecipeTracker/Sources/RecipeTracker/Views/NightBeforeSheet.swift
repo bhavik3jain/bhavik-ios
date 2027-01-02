@@ -30,7 +30,7 @@ struct NightBeforeSheet: View {
         let hasTime = NightBefore.canRemind(cookingOn: day)
         let existing = store.reminder(forRecipe: recipe.uri)
         return SheetStack {
-            Form {
+            ModuleForm {
                 Section {
                     DatePicker("Cooking it on", selection: $day, in: Calendar.current.startOfDay(for: .now)..., displayedComponents: .date)
                 } footer: {
@@ -75,7 +75,7 @@ struct NightBeforeSheet: View {
                 }
             }
         }
-        .tint(RecipeTrackerModule.accent.color)
+        .moduleTint()
         .presentationDetents([.medium, .large])
         .task { isDenied = await SharedChangeNotifications.isDenied() }
     }
@@ -86,7 +86,7 @@ struct NightBeforeSheet: View {
         // kept: turning notifications on later is enough to make it work.
         let isAllowed = await SharedChangeNotifications.requestAuthorization()
         guard !recipe.isGone, store.set(NightBeforeReminder(
-            recipeURI: recipe.uri, recipeName: recipe.displayName, cookingOn: day, words: words.joined(separator: "\n")
+            recipeURI: recipe.uri, recipeName: recipe.displayName, cookingOn: day, words: words.joined(separator: "\n"), recipeKey: recipe.linkKey
         )) else { return }
         if isAllowed { dismiss() } else { isDenied = true }
     }

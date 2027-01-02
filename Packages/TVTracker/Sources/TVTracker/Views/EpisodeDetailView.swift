@@ -7,13 +7,14 @@ import SwiftUI
 /// could only be ticked, so there was nowhere to read what an episode was.
 struct EpisodeDetailView: View {
     @Bindable var episode: Episode
+    @Environment(\.moduleLayout) private var layout
     @SyncedSecret(TVTrackerModule.apiKeyDefaultsKey) private var apiKey
     /// Read from TMDB each time, like a movie's details, so none of it syncs;
     /// nil until it arrives, with no key, or for an episode added by hand.
     @State private var details: TMDBEpisodeDetails?
 
     var body: some View {
-        List {
+        ModuleList {
             if let still = stillURL {
                 Section {
                     AsyncImage(url: still) { image in
@@ -21,7 +22,7 @@ struct EpisodeDetailView: View {
                     } placeholder: {
                         Rectangle().fill(.quaternary).aspectRatio(16 / 9, contentMode: .fit)
                     }
-                    .clipShape(.rect(cornerRadius: 10))
+                    .clipShape(.rect(cornerRadius: layout == .tabs ? Look.corner : 10, style: layout == .tabs ? .continuous : .circular))
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
                 }
@@ -45,7 +46,7 @@ struct EpisodeDetailView: View {
                     if let details, details.voteCount > 0, details.rating > 0 {
                         HStack(spacing: 4) {
                             Image(systemName: "star.fill")
-                                .foregroundStyle(.yellow)
+                                .foregroundStyle(layout == .tabs ? AnyShapeStyle(Look.ink) : AnyShapeStyle(.yellow))
                             Text(details.rating.formatted(.number.precision(.fractionLength(1))) + " / 10")
                         }
                         .font(.caption)
@@ -64,7 +65,7 @@ struct EpisodeDetailView: View {
                             systemImage: episode.isWatched ? "checkmark.circle.fill" : "circle"
                         )
                     }
-                    .tint(TVTrackerModule.accent.color)
+                    .moduleTint()
                     if let watchedAt = episode.watchedAt {
                         LabeledContent("Watched on", value: watchedAt.formatted(date: .abbreviated, time: .omitted))
                     }
@@ -107,6 +108,7 @@ struct EpisodeDetailView: View {
                 }
             }
         }
+        .phonePage()
         .navigationTitle(episode.code)
         .navigationBarTitleDisplayMode(.inline)
         .task(id: episode.persistentModelID) { await loadDetails() }

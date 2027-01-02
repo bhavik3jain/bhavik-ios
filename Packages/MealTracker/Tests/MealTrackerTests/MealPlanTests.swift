@@ -75,9 +75,9 @@ private func sentences(_ meals: [PlannedMeal], roster: MealRoster = household) -
     #expect(MealState(raw: "notNeeded", title: "") == .notNeeded)
 }
 
-@Test func aBoardIsSevenDaysOfTwoSlots() {
+@Test func aBoardIsSevenDaysOfThreeMeals() {
     let board = MealBoard([meal("Pasta", "2026-12-21"), meal("Old", "2026-12-14")], week: MealWeek(containing: day("2026-12-21")), roster: household, today: day("2026-12-22"))
-    #expect(board.slots.count == 14)
+    #expect(board.slots.count == 21)
     #expect(board.days.filter(\.isToday).map(\.day) == [day("2026-12-22")])
     #expect(board.days.count(where: \.isPast) == 2)
     #expect(board.slots.filter { !$0.isEmpty }.map(\.sentence) == ["Pasta"])

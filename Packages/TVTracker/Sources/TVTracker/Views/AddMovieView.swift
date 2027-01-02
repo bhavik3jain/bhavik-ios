@@ -15,7 +15,7 @@ struct AddMovieView: View {
 
     var body: some View {
         SheetStack {
-            List {
+            ModuleList {
                 if apiKey.isEmpty {
                     Section {
                         Label("Add a TMDB API key in Settings to search", systemImage: "key")
@@ -28,7 +28,7 @@ struct AddMovieView: View {
                 if let errorMessage {
                     Section {
                         Label(errorMessage, systemImage: "exclamationmark.triangle")
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(.moduleWarning)
                     }
                 }
 
@@ -82,6 +82,7 @@ struct AddMovieView: View {
             .onSubmit(of: .search) {
                 Task { await search() }
             }
+            .phonePage()
             .navigationTitle("Add Movie")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

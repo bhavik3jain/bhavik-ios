@@ -13,10 +13,10 @@ struct VerifiedSeal: View {
 
 enum VerifiedStyle {
     /// Holds 3:1 on both a white and a dark row.
-    static let seal = Color(red: 0.09, green: 0.57, blue: 0.48)
+    static let seal = LayoutColor(phone: Look.green, mac: Color(red: 0.09, green: 0.57, blue: 0.48))
     /// The sheet's teal (#6DCFB9), thinned so a row's text reads over it in
     /// light and dark alike.
-    static let rowTint = Color(red: 109 / 255, green: 207 / 255, blue: 185 / 255).opacity(0.25)
+    static let rowTint = LayoutColor(phone: Look.greenFill, mac: Color(red: 109 / 255, green: 207 / 255, blue: 185 / 255).opacity(0.25))
 }
 
 /// Saves the ticks together: a save per tick is an upload per tick, and an
@@ -50,7 +50,7 @@ private struct VerifyToggle: View {
         Button(action: toggle) {
             Image(systemName: transaction.isVerified ? "checkmark.seal.fill" : "circle")
                 .font(.system(size: size))
-                .foregroundStyle(transaction.isVerified ? VerifiedStyle.seal : Color.secondary.opacity(0.6))
+                .foregroundStyle(transaction.isVerified ? VerifiedStyle.seal : LayoutColor(phone: Look.ring, mac: .secondary.opacity(0.6)))
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
@@ -95,7 +95,7 @@ struct StatementVerifySheet: View {
         let snapshot = data.snapshot
         let cards = StatementVerification.cards(among: snapshot.accounts, transactions: snapshot.transactions, in: period)
         SheetStack {
-            List {
+            ModuleList {
                 Section {
                     Picker("Counts toward", selection: $period) {
                         ForEach(periods(snapshot)) { Text($0.title).tag($0) }
@@ -143,7 +143,7 @@ private struct StatementCardRow: View {
     let progress: StatementProgress
 
     var body: some View {
-        HStack(spacing: 12) {
+        AcrossRow(spacing: 12) {
             ZStack {
                 Circle().stroke(Color.secondary.opacity(0.15), lineWidth: 4)
                 Circle()
@@ -194,7 +194,7 @@ private struct StatementChecklistView: View {
         let charges = StatementVerification.charges(of: card, among: data.snapshot.transactions, in: period)
         let progress = StatementProgress(charges)
         let _ = ticks
-        List {
+        ModuleList {
             ForEach(charges) { charge in
                 StatementChargeRow(transaction: charge) {
                     charge.setVerified(!charge.isVerified)
@@ -218,8 +218,8 @@ private struct StatementChecklistView: View {
                 StatementProgressBar(fraction: progress.fraction)
             }
             .padding(14)
-            .background(.background, in: .rect(cornerRadius: 16))
-            .padding(.horizontal, 20)
+            .lookCard()
+            .padding(.horizontal, Look.margin)
             .padding(.bottom, 6)
         }
         .navigationTitle(card.name.isEmpty ? card.displayName : card.name)
@@ -254,7 +254,7 @@ private struct StatementChargeRow: View {
         HStack(spacing: 4) {
             VerifyToggle(transaction: transaction, size: 24, toggle: toggle)
             Button(action: edit) {
-                HStack(alignment: .firstTextBaseline) {
+                AcrossRow(alignment: .firstTextBaseline) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(transaction.merchant.isEmpty ? "Untitled" : transaction.merchant)
                             .fontWeight(.semibold)
@@ -272,7 +272,7 @@ private struct StatementChargeRow: View {
             .buttonStyle(.plain)
         }
         .listRowInsets(EdgeInsets(top: 2, leading: 6, bottom: 2, trailing: 16))
-        .listRowBackground(transaction.isVerified ? VerifiedStyle.rowTint : nil)
+        .listRowBackground(Rectangle().fill(transaction.isVerified ? VerifiedStyle.rowTint : LayoutColor(phone: Look.card, mac: .clear)))
     }
 }
 
@@ -287,7 +287,7 @@ private struct StatementAmount: View {
     private var content: some View {
         Text(FinanceFormat.cents(transaction.cost))
             .monospacedDigit()
-            .foregroundStyle(transaction.cost < 0 ? Color.green : Color.primary)
+            .foregroundStyle(transaction.cost < 0 ? .moduleGood : .modulePlain)
     }
 }
 
@@ -352,7 +352,7 @@ struct MacStatementVerifyView: View {
         }
         .toolbar {
             if !charges.isEmpty {
-                ToolbarItem(placement: .primaryAction) {
+                BarItem {
                     let allVerified = StatementProgress(charges).isComplete
                     Button(allVerified ? "Clear All" : "Mark All Verified") {
                         charges.forEach { $0.setVerified(!allVerified) }
@@ -360,9 +360,9 @@ struct MacStatementVerifyView: View {
                     }
                 }
             }
-            ToolbarItem(placement: .primaryAction) {
+            BarItem {
                 Button("Done", action: done)
-                    .buttonStyle(.borderedProminent)
+                    .moduleProminentAction()
             }
         }
         .onDisappear { saveVerification(in: context) }
@@ -393,7 +393,7 @@ struct MacStatementVerifyView: View {
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                             ProgressView(value: progress.fraction)
-                                .tint(VerifiedStyle.seal)
+                                .tint(VerifiedStyle.seal.mac)
                         }
                         .padding(8)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -513,6 +513,6 @@ private struct MacStatementRow: View {
                 .frame(width: amountWidth, alignment: .trailing)
         }
         .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 12))
-        .listRowBackground(transaction.isVerified ? VerifiedStyle.rowTint : nil)
+        .listRowBackground(transaction.isVerified ? VerifiedStyle.rowTint.mac : nil)
     }
 }

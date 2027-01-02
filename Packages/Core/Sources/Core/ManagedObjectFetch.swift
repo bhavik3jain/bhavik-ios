@@ -51,7 +51,7 @@ public final class ManagedObjectFetch<Object: NSManagedObject>: ObservableObject
         // background context and the view context only merges it
         // (`automaticallyMergesChangesFromParent`) — a merge posts no
         // did-save here. Listening for saves alone, the Mac sidebar and
-        // Overview and the phone hub's Fuel, Explore, Points and Finance
+        // Overview and the phone hub's Fuel, Explore and Finance
         // rows kept showing what was in the store at launch until something
         // was saved on this device: a partner's new fill-up never appeared,
         // and one they deleted stayed listed as a deleted object whose

@@ -7,7 +7,6 @@ import FuelTracker
 import GymTracker
 import MealTracker
 import ParcelTracker
-import PointsTracker
 import RecipeTracker
 import SwiftData
 import SwiftUI
@@ -53,43 +52,43 @@ struct BhavikApp: App {
     /// reason `fuelContainer` needed one rather than sharing Trips'
     /// `\.managedObjectContext`.
     let exploreContainer: NSPersistentCloudKitContainer
-    /// Points' own Core Data store — built on `CloudSharedStore` from the
-    /// start rather than migrated off SwiftData, so a household can be shared
-    /// via CKShare. Threaded to `HomeView` via its own
-    /// `\.pointsManagedObjectContext` key, the same reason `fuelContainer`
-    /// and `exploreContainer` needed one.
-    let pointsContainer: NSPersistentCloudKitContainer
     /// Finance's own Core Data store — built on `CloudSharedStore` from the
-    /// start, like Points, so a household's balance sheet can be shared via
-    /// CKShare. Threaded to `HomeView` via its own
-    /// `\.financeManagedObjectContext` key, the same reason `pointsContainer`
-    /// needed one.
+    /// start rather than migrated off SwiftData, so a household's balance
+    /// sheet, its points included, can be shared via CKShare. Threaded to
+    /// `HomeView` via its own `\.financeManagedObjectContext` key, the same
+    /// reason `fuelContainer` and `exploreContainer` needed one.
+    ///
+    /// The store it took over from, the old Points tracker's `PointsStore`, is
+    /// opened by nothing any more. Its files here and its records in iCloud
+    /// are left where they are on purpose: nothing may delete them.
     let financeContainer: NSPersistentCloudKitContainer
     /// TV's watch lists — a Core Data store beside TV's SwiftData library,
     /// since SwiftData can't share and a list is something two people keep
     /// together (see `TVListModel`). Threaded to `HomeView` via its own
-    /// `\.tvListManagedObjectContext` key, the same reason `pointsContainer`
+    /// `\.tvListManagedObjectContext` key, the same reason `financeContainer`
     /// needed one.
     let tvListContainer: NSPersistentCloudKitContainer
     /// Recipes' own Core Data store — built on `CloudSharedStore` from the
-    /// start, like Points, so a cookbook can be shared via CKShare. Threaded
+    /// start, like Finance, so a cookbook can be shared via CKShare. Threaded
     /// to `HomeView` via its own `\.recipesManagedObjectContext` key, the
-    /// same reason `pointsContainer` needed one.
+    /// same reason `financeContainer` needed one.
     let recipesContainer: NSPersistentCloudKitContainer
+    /// Recipes as Meals sees them: the list an idea links to, and its prep steps.
+    let recipeCatalogue: any RecipeCatalogueProviding
     /// To-Do's own Core Data store — built on `CloudSharedStore` from the
-    /// start, like Points, so a to-do list can be shared via CKShare. Threaded
+    /// start, like Finance, so a to-do list can be shared via CKShare. Threaded
     /// to `HomeView` via its own `\.todoManagedObjectContext` key, the same
-    /// reason `pointsContainer` needed one.
+    /// reason `financeContainer` needed one.
     let todoContainer: NSPersistentCloudKitContainer
     /// Meals' own Core Data store — built on `CloudSharedStore` from the
-    /// start, like Points, so a meal plan can be shared via CKShare. Threaded
+    /// start, like Finance, so a meal plan can be shared via CKShare. Threaded
     /// to `HomeView` via its own `\.mealsManagedObjectContext` key, the same
-    /// reason `pointsContainer` needed one.
+    /// reason `financeContainer` needed one.
     let mealsContainer: NSPersistentCloudKitContainer
     /// Fantasy's own Core Data store — built on `CloudSharedStore` from the
-    /// start, like Points, so a league can be shared via CKShare. Threaded to
+    /// start, like Finance, so a league can be shared via CKShare. Threaded to
     /// `HomeView` via its own `\.fantasyManagedObjectContext` key, the same
-    /// reason `pointsContainer` needed one.
+    /// reason `financeContainer` needed one.
     let fantasyContainer: NSPersistentCloudKitContainer
     /// Every store's CloudKit mirroring, and the "refresh from iCloud" that
     /// pull-to-refresh, Settings and the Mac's ⌘R all go through. Built before
@@ -149,12 +148,6 @@ struct BhavikApp: App {
                     containerID: Self.cloudContainerID,
                     inMemory: true
                 )
-                pointsContainer = CloudSharedStore.makeContainer(
-                    name: "PointsStore",
-                    model: PointsModel.make(),
-                    containerID: Self.cloudContainerID,
-                    inMemory: true
-                )
                 financeContainer = CloudSharedStore.makeContainer(
                     name: "FinanceStore",
                     model: FinanceModel.make(),
@@ -191,6 +184,8 @@ struct BhavikApp: App {
                     containerID: Self.cloudContainerID,
                     inMemory: true
                 )
+                recipeCatalogue = RecipeTrackerModule.catalogue(context: recipesContainer.viewContext, container: recipesContainer)
+                if InMemoryStoresLaunch.isRequested { Self.startPrepReminders(meals: mealsContainer) }
                 if TripAdvisorProbe.isRequested {
                     TripAdvisorProbeRunner.start(context: tripContainer.viewContext)
                 }
@@ -221,12 +216,12 @@ struct BhavikApp: App {
                         moduleName: SelectedModule.finance.accent.name,
                         rootTitle: "Household",
                         actions: [
-                            "updated Chase Checking for October 2026",
-                            "updated Fidelity Brokerage for October 2026",
-                            "added a transaction at Whole Foods",
-                            "added a transaction at Shell",
+                            "updated First Bank Checking for October 2026",
+                            "updated Online Brokerage for October 2026",
+                            "added a transaction at Corner Market",
+                            "added a transaction at Gas Station",
                             "changed the Groceries budget for October 2026",
-                            "updated Vanguard 401(k) for October 2026",
+                            "updated Plan Provider 401(k) for October 2026",
                             "changed Gold coin",
                             "updated Car loan for October 2026",
                         ]
@@ -288,17 +283,6 @@ struct BhavikApp: App {
             // "SharedGuide", not "Guide" — see GuideModel.swift).
             Self.acceptShares(of: "CD_SharedGuide", into: exploreContainer, for: .explore)
 
-            pointsContainer = CloudSharedStore.makeContainer(
-                name: "PointsStore",
-                model: PointsModel.make(),
-                containerID: Self.cloudContainerID
-            )
-            // "CD_SharedPointsHousehold" — same "CD_" + entity name
-            // convention, for Points' CKShare root (a household, so every
-            // owner, account and entry under it shares with it — see
-            // PointsModel.swift).
-            Self.acceptShares(of: "CD_SharedPointsHousehold", into: pointsContainer, for: .points)
-
             financeContainer = CloudSharedStore.makeContainer(
                 name: "FinanceStore",
                 model: FinanceModel.make(),
@@ -309,6 +293,10 @@ struct BhavikApp: App {
             // owner, account and month under it shares with it — see
             // FinanceModel.swift).
             Self.acceptShares(of: "CD_SharedFinanceHousehold", into: financeContainer, for: .finance)
+
+            // An invitation to the old Points tracker's household, tapped after
+            // it's gone: told apart so it says where points are now.
+            ShareAcceptRouter.shared.retire(shareType: "CD_SharedPointsHousehold", moduleName: "Points", nowIn: SelectedModule.finance.accent.name)
 
             tvListContainer = CloudSharedStore.makeContainer(
                 name: "TVListStore",
@@ -329,6 +317,8 @@ struct BhavikApp: App {
             // Recipes' CKShare root (the cookbook, so every recipe, way and
             // cook under it shares with it — see RecipeModel.swift).
             Self.acceptShares(of: "CD_SharedCookbook", into: recipesContainer, for: .recipes)
+
+            recipeCatalogue = RecipeTrackerModule.catalogue(context: recipesContainer.viewContext, container: recipesContainer)
 
             todoContainer = CloudSharedStore.makeContainer(
                 name: "TodoStore",
@@ -361,7 +351,7 @@ struct BhavikApp: App {
             Self.acceptShares(of: "CD_SharedFantasyLeague", into: fantasyContainer, for: .fantasy)
 
             for container in [
-                tripContainer, fuelContainer, exploreContainer, pointsContainer, financeContainer, tvListContainer, recipesContainer,
+                tripContainer, fuelContainer, exploreContainer, financeContainer, tvListContainer, recipesContainer,
                 todoContainer, mealsContainer, fantasyContainer,
             ] {
                 syncMonitor.track(container)
@@ -380,7 +370,6 @@ struct BhavikApp: App {
                 trips: tripContainer,
                 fuel: fuelContainer,
                 explore: exploreContainer,
-                points: pointsContainer,
                 finance: financeContainer,
                 tvLists: tvListContainer,
                 recipes: recipesContainer,
@@ -388,12 +377,25 @@ struct BhavikApp: App {
                 meals: mealsContainer,
                 fantasy: fantasyContainer
             )
+            Self.startPrepReminders(meals: mealsContainer)
+            // Card perks: their reminders, and the number on the app's icon.
+            CardPerkReminders.shared.start(container: financeContainer)
+            Task { await FinanceMonthReminder.removeRetiredPointsReminder() }
             // TV's new-episode alerts, and on iOS their background refresh,
             // which must be registered before launch finishes.
             TVEpisodeAlertsLaunch.start(container: container, inMemory: false, syncMonitor: syncMonitor)
         } catch {
             fatalError("Failed to create ModelContainer: \(error)")
         }
+    }
+
+    /// Plans this device's meal prep reminders, now and after every change to
+    /// the plan, a partner's included. Recipes says first what it will remind
+    /// of by itself, or an evening reminder set before Meals knew about them
+    /// came twice until Recipes was next opened.
+    private static func startPrepReminders(meals: NSPersistentCloudKitContainer) {
+        RecipeTrackerModule.publishPrepCoverage()
+        MealPrepReminders.start(container: meals)
     }
 
     /// Registers a tracker's share root with the router that accepts
@@ -421,7 +423,6 @@ struct BhavikApp: App {
         trips: NSPersistentCloudKitContainer,
         fuel: NSPersistentCloudKitContainer,
         explore: NSPersistentCloudKitContainer,
-        points: NSPersistentCloudKitContainer,
         finance: NSPersistentCloudKitContainer,
         tvLists: NSPersistentCloudKitContainer,
         recipes: NSPersistentCloudKitContainer,
@@ -434,7 +435,6 @@ struct BhavikApp: App {
             (trips, .trips, ["SharedTrip", "SharedTripWishList"], TripTrackerModule.describeSharedChange),
             (fuel, .fuel, ["SharedVehicle"], FuelTrackerModule.describeSharedChange),
             (explore, .explore, ["SharedGuide"], ExploreTrackerModule.describeSharedChange),
-            (points, .points, ["SharedPointsHousehold"], PointsTrackerModule.describeSharedChange),
             (finance, .finance, ["SharedFinanceHousehold"], FinanceTrackerModule.describeSharedChange),
             (tvLists, .tv, ["SharedWatchList"], TVTrackerModule.describeSharedChange),
             (recipes, .recipes, ["SharedCookbook"], RecipeTrackerModule.describeSharedChange),
@@ -476,6 +476,19 @@ struct BhavikApp: App {
                 )
             }
         )
+    }
+
+    /// On the way out too, and not only on the way in: time passes between,
+    /// and of more steps than iOS has room for only the soonest are pending.
+    /// Does nothing on a launch that never started them, such as a probe's.
+    private func replanPrepReminders(for phase: ScenePhase) {
+        #if os(iOS)
+        // On the phone that's only a moment on the way to one of the others;
+        // on the Mac, a window that lost the front is as far as leaving goes.
+        if phase == .inactive { return }
+        #endif
+        Task { await MealPrepReminders.reschedule() }
+        Task { await CardPerkReminders.shared.reschedule() }
     }
 
     var body: some Scene {
@@ -526,6 +539,7 @@ struct BhavikApp: App {
         // a new share or a partner leaving has most likely synced in. Cheap
         // when nothing changed — see SharedChangeServerAlerts.
         .onChange(of: scenePhase, initial: true) { _, phase in
+            replanPrepReminders(for: phase)
             guard phase == .active else { return }
             #if DEBUG
             // The probe runs on made-up data and must leave the account's
@@ -630,28 +644,26 @@ private extension Scene {
             // `presentShareSheet` and `SharingStatusResolver`. See Core's
             // `ModulePersistentContainers.swift`.
             .environment(\.explorePersistentContainer, app.exploreContainer)
-            // Points' own key — same reasoning as Fuel's.
-            .environment(\.pointsManagedObjectContext, app.pointsContainer.viewContext)
-            // The container itself (not just its context) — Points' Share button
-            // and its sharing-status badges need it, same as Explore's above.
-            .environment(\.pointsPersistentContainer, app.pointsContainer)
             // Finance's own key — same reasoning as Fuel's.
             .environment(\.financeManagedObjectContext, app.financeContainer.viewContext)
             // The container itself (not just its context) — Finance's Share
-            // button and its sharing-status badges need it, same as Points' above.
+            // button and its sharing-status badges need it, same as Explore's above.
             .environment(\.financePersistentContainer, app.financeContainer)
-            // TV's watch lists — same reasoning as Points' two keys above.
+            // TV's watch lists — same reasoning as Finance's two keys above.
             .environment(\.tvListManagedObjectContext, app.tvListContainer.viewContext)
             .environment(\.tvListPersistentContainer, app.tvListContainer)
             // Recipes' own key — same reasoning as Fuel's.
             .environment(\.recipesManagedObjectContext, app.recipesContainer.viewContext)
             // The container itself (not just its context) — Share with Partner
-            // and the "Shared" badge need it, same as Points' above.
+            // and the "Shared" badge need it, same as Finance's above.
             .environment(\.recipesPersistentContainer, app.recipesContainer)
+            // The saved recipes a meal idea can link to: Meals can't import
+            // Recipes, so it reads them through Core's `RecipeCatalogue`.
+            .environment(\.recipeCatalogue, app.recipeCatalogue)
             // To-Do's own key — same reasoning as Fuel's.
             .environment(\.todoManagedObjectContext, app.todoContainer.viewContext)
             // The container itself (not just its context) — To-Do's Share
-            // button and its "Shared" badge need it, same as Points' above.
+            // button and its "Shared" badge need it, same as Finance's above.
             .environment(\.todoPersistentContainer, app.todoContainer)
             // Meals' two keys — same reasoning as To-Do's.
             .environment(\.mealsManagedObjectContext, app.mealsContainer.viewContext)

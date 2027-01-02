@@ -108,6 +108,7 @@ struct MacMonthsView: View {
 struct MonthsChart: View {
     let series: [FinanceHistory.Value]
     let metric: FinanceMetric
+    @Environment(\.moduleLayout) private var layout
 
     var body: some View {
         Chart(series) { point in
@@ -116,7 +117,7 @@ struct MonthsChart: View {
                 y: .value(metric.displayName, point.value),
                 width: .ratio(0.6)
             )
-            .foregroundStyle(FinanceTrackerModule.accent.color.gradient)
+            .foregroundStyle(layout == .sidebar ? AnyShapeStyle(FinanceTrackerModule.accent.color.gradient) : AnyShapeStyle(Look.blue))
             .cornerRadius(4)
         }
         .chartXScale(domain: FinanceHistory.chartDomain(series) ?? Date.distantPast...Date.now)

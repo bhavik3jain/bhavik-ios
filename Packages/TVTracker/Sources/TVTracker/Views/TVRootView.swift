@@ -11,7 +11,7 @@ struct TVRootView: View {
     @SyncedSecret(TVTrackerModule.apiKeyDefaultsKey) private var apiKey
 
     /// The Mac sidebar's own selection when it picks the section; nil on the
-    /// phone, where the tab bar's selection below does.
+    /// phone, where the section pill's selection below does.
     var section: Binding<String>?
     @State private var ownSection = TVTrackerModule.sections[0].id
 
@@ -24,7 +24,7 @@ struct TVRootView: View {
             default: WatchingListView()
             }
         }
-        .tint(TVTrackerModule.accent.color)
+        .moduleTint()
         .modifier(EpisodeAlertsRoot(section: section ?? $ownSection))
         #if DEBUG
         .task {
@@ -33,7 +33,7 @@ struct TVRootView: View {
         }
         .task {
             guard WatchListDebugSeed.isRequested else { return }
-            // Waits for iCloud like Points' seed, so a seeded second device
+            // Waits for iCloud like Finance's seed, so a seeded second device
             // doesn't start lists of its own before the first one's arrive.
             guard await CloudKitImportGate.waitForFirstImport(of: listContainer) else { return }
             WatchListDebugSeed.run(context: listContext)

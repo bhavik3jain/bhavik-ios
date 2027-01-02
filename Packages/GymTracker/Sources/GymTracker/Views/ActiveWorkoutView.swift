@@ -36,7 +36,7 @@ struct ActiveWorkoutView: View {
                             dismiss()
                         }
                         .fontWeight(.semibold)
-                        .tint(GymTrackerModule.accent.color)
+                        .moduleTint()
                     }
                 }
                 .onReceive(timer) { _ in

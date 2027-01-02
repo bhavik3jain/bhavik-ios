@@ -15,7 +15,8 @@ import Foundation
 /// categories with no budget (one kept with "No budget", the
 /// `SharedFinanceBudget.noLimit` sentinel) and none at all, two balances
 /// that match the month before to the dollar, investments that dip twice in
-/// the year. The typed-value ring and the coin with no cost basis are
+/// the year. Six points accounts run through every month, one of them about to
+/// expire, and one of six is updated in the open month. The typed-value ring and the coin with no cost basis are
 /// metals. With only three months seeded, the report's 12-month line,
 /// 3-month averages and year in review had nothing to show.
 public enum FinanceDebugSeed {
@@ -33,21 +34,30 @@ public enum FinanceDebugSeed {
     @MainActor
     public static func run(context: NSManagedObjectContext, container: NSPersistentCloudKitContainer?, asOf now: Date = .now) {
         let households = (try? context.fetch(SharedFinanceHousehold.fetchRequest())) ?? []
-        guard households.allSatisfy(\.isEmpty) else { return }
+        guard households.allSatisfy(\.isEmpty) else {
+            // A household seeded before there were perks gets them too.
+            let bare: [SharedFinanceAccount] = households.flatMap { $0.sortedAccounts }.filter { $0.category == .card && $0.sortedPerks.isEmpty }
+            let cards = ["Travel Rewards", "Cash Back"].compactMap { name in bare.first { $0.name == name } }
+            if cards.count == 2 {
+                addPerks(to: cards, asOf: now)
+                try? context.save()
+            }
+            return
+        }
 
         let household = FinanceHouseholdResolver.forWriting(in: context, container: container)
         // A new household starts with no people, so the seed makes its own.
         if household.sortedOwners.isEmpty {
-            _ = SharedFinanceOwner(name: "Bhavik", household: household)
-            _ = SharedFinanceOwner(name: "Saloni", household: household)
+            _ = SharedFinanceOwner(name: "Robin", household: household)
+            _ = SharedFinanceOwner(name: "Sam", household: household)
             _ = SharedFinanceOwner(name: "Joint", kind: .joint, household: household)
         }
         let owners = household.sortedOwners
         func owner(_ name: String) -> SharedFinanceOwner? {
             owners.first { $0.name == name }
         }
-        let bhavik = owner("Bhavik")
-        let saloni = owner("Saloni")
+        let robin = owner("Robin")
+        let sam = owner("Sam")
         let joint = owner("Joint")
 
         // (institution, name, category, owner, balance in the month before
@@ -55,13 +65,13 @@ public enum FinanceDebugSeed {
         let accountSamples: [(String, String, AccountCategory, SharedFinanceOwner?, Double, Double, Bool)] = [
             ("First Bank", "Checking", .cash, joint, 8_200, 350, false),
             ("First Bank", "Savings", .cash, joint, 24_000, 500, false),
-            ("Credit Union", "Checking", .cash, bhavik, 3_100, 120, false),
-            ("Online Bank", "High-yield savings", .cash, saloni, 12_400, 300, false),
-            ("Online Brokerage", "Taxable", .investments, bhavik, 61_500, 1_200, false),
-            ("Online Brokerage", "Taxable", .investments, saloni, 38_000, 900, true),
-            ("Plan Provider", "401(k)", .retirement, bhavik, 142_000, 2_100, false),
-            ("Plan Provider", "Roth IRA", .retirement, saloni, 57_300, 800, false),
-            ("Benefits Co", "HSA", .health, bhavik, 4_600, 150, true),
+            ("Credit Union", "Checking", .cash, robin, 3_100, 120, false),
+            ("Online Bank", "High-yield savings", .cash, sam, 12_400, 300, false),
+            ("Online Brokerage", "Taxable", .investments, robin, 61_500, 1_200, false),
+            ("Online Brokerage", "Taxable", .investments, sam, 38_000, 900, true),
+            ("Plan Provider", "401(k)", .retirement, robin, 142_000, 2_100, false),
+            ("Plan Provider", "Roth IRA", .retirement, sam, 57_300, 800, false),
+            ("Benefits Co", "HSA", .health, robin, 4_600, 150, true),
             ("", "Family car", .fixed, joint, 21_000, -250, false),
             ("Auto Lender", "Car loan", .loan, joint, 14_800, -420, false),
         ]
@@ -72,8 +82,8 @@ public enum FinanceDebugSeed {
         }
 
         let cardSamples: [(String, String, SharedFinanceOwner?, Double, Double)] = [
-            ("Big Bank", "Travel Rewards", bhavik, 25_000, 95),
-            ("Big Bank", "Cash Back", saloni, 12_000, 0),
+            ("Big Bank", "Travel Rewards", robin, 25_000, 95),
+            ("Big Bank", "Cash Back", sam, 12_000, 0),
             ("Store", "Everyday", joint, 8_000, 0),
         ]
         var payers: [SharedFinanceAccount] = []
@@ -83,6 +93,7 @@ public enum FinanceDebugSeed {
             card.annualFee = fee
             payers.append(card)
         }
+        addPerks(to: payers, asOf: now)
         // Rent by Zelle, straight from the joint checking account: spending
         // that isn't owed on a card.
         payers.append(monthly[0].account)
@@ -90,18 +101,38 @@ public enum FinanceDebugSeed {
         let gold = SharedFinanceMetalItem(name: "Gold - Bar 100 g", metal: .gold, grams: 100, household: household, owner: joint)
         gold.location = "Locker"
         gold.pricePaidPerOz = 2_300
-        let chain = SharedFinanceMetalItem(name: "Gold - Chain", metal: .gold, grams: 27, household: household, owner: saloni)
+        let chain = SharedFinanceMetalItem(name: "Gold - Chain", metal: .gold, grams: 27, household: household, owner: sam)
         chain.location = "Home"
         chain.purchaseValue = 1_900
-        let ring = SharedFinanceMetalItem(name: "Gold - Ring", metal: .gold, grams: 6, household: household, owner: saloni)
+        let ring = SharedFinanceMetalItem(name: "Gold - Ring", metal: .gold, grams: 6, household: household, owner: sam)
         ring.location = "Home"
         ring.hasManualValue = true
         ring.manualValue = 3_500
-        let coin = SharedFinanceMetalItem(name: "Gold - Coin 1 oz", metal: .gold, grams: 31.1035, household: household, owner: bhavik)
+        let coin = SharedFinanceMetalItem(name: "Gold - Coin 1 oz", metal: .gold, grams: 31.1035, household: household, owner: robin)
         coin.location = "Locker"
         let silver = SharedFinanceMetalItem(name: "Silver - Bar 50 g", metal: .silver, grams: 50, household: household, owner: joint)
         silver.location = "Locker"
         silver.pricePaidPerOz = 28
+
+        // (name, programme, kind, owner, member number, status, days until
+        // it expires, balance in the month before last, monthly change)
+        typealias PointsSample = (String, String, FinancePointsKind, SharedFinanceOwner?, String, String, Int?, Int, Int)
+        let pointsSamples: [PointsSample] = [
+            ("Travel Rewards", "Big Bank Points", .creditCard, robin, "", "", nil, 84_000, 3_400),
+            ("Harbor Hotels", "Harbor Club", .hotel, robin, "HC 0042 7719", "Gold", 40, 52_500, 0),
+            ("Skyline Air", "Skyline Miles", .airline, robin, "SK4418820", "Silver", nil, 31_200, 850),
+            ("Cash Back", "Big Bank Points", .creditCard, sam, "", "", nil, 26_700, 1_900),
+            ("Meadow Hotels", "Meadow Rewards", .hotel, sam, "MR-771-204", "", 300, 18_000, 1_500),
+            ("Coastal Airways", "Coastal Miles", .airline, sam, "CA90017", "", nil, 47_900, 0),
+        ]
+        let points = pointsSamples.map { name, program, kind, owner, number, status, days, start, change in
+            let account = SharedFinancePointsAccount(name: name, kind: kind, household: household, owner: owner)
+            account.program = program
+            account.memberNumber = number
+            account.status = status
+            account.expiresAt = days.map { now.addingTimeInterval(TimeInterval($0) * 86_400) }
+            return (account: account, start: start, change: change)
+        }
 
         // Twelve months ending with this one; the last is left open. Index
         // `last - 2` is "the month before last" the samples start from.
@@ -122,9 +153,9 @@ public enum FinanceDebugSeed {
             // the way one nobody looked up does.
             let effective = sample.stale && index == last - 1 ? last - 2 : index
             var value = sample.start + sample.change * Double(effective - (last - 2))
-            // Two market dips in Bhavik's brokerage, so the year has months
+            // Two market dips in Robin's brokerage, so the year has months
             // that fell.
-            if sample.account.category == .investments, sample.account.owner == bhavik, [3, 7].contains(effective) {
+            if sample.account.category == .investments, sample.account.owner == robin, [3, 7].contains(effective) {
                 value -= 9_000
             }
             return value
@@ -140,6 +171,12 @@ public enum FinanceDebugSeed {
                 // the cash already filled in.
                 let filled = !isOpen || sample.account.category == .cash
                 _ = SharedFinanceBalance(account: sample.account, month: month, amount: filled ? amount(sample, at: index) : 0, edited: filled)
+            }
+            // One done in the open month, the rest still to do.
+            for (position, sample) in points.enumerated() {
+                let filled = !isOpen || position == 0
+                let amount = max(0, sample.start + sample.change * (index - (last - 2)))
+                _ = SharedFinancePointsBalance(account: sample.account, month: month, amount: filled ? amount : 0, edited: filled)
             }
             for (category, limit) in budgets {
                 _ = SharedFinanceBudget(category: category, limit: limit, month: month)
@@ -176,6 +213,28 @@ public enum FinanceDebugSeed {
             }
         }
         try? context.save()
+    }
+
+    @MainActor
+    private static func addPerks(to cards: [SharedFinanceAccount], asOf now: Date) {
+        // One of everything a perk can be: monthly and half used, quarterly,
+        // used up, by the card's own year, and with nothing to put a price on.
+        cards[0].renewsOn = CardRenewal(now.addingTimeInterval(20 * 86_400)).rawValue
+        let perkSamples: [(Int, String, Double, PerkFrequency, PerkReset, Double)] = [
+            (0, "Dining credit", 10, .monthly, .calendar, 4),
+            (0, "Hotel credit", 50, .twiceAYear, .calendar, 0),
+            (0, "Free checked bag", 0, .yearly, .cardYear, 0),
+            (0, "Airport security", 100, .everyFourYears, .calendar, 100),
+            (1, "Streaming credit", 7, .monthly, .calendar, 7),
+            (1, "Ride credit", 15, .quarterly, .calendar, 0),
+        ]
+        for (card, name, value, frequency, reset, used) in perkSamples {
+            let perk = SharedFinanceCardPerk(name: name, card: cards[card])
+            perk.value = value
+            perk.frequency = frequency
+            perk.reset = reset
+            if used > 0 { perk.use(used, asOf: now) }
+        }
     }
 
     /// A finished month's spending. Every month has rent, groceries (always

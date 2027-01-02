@@ -23,11 +23,11 @@ public struct ModulePeekCard<Content: View>: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
-                Image(systemName: icon)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.white)
+                // Only ever seen on the phone, where a tracker's picture is a
+                // plain line drawing and not its colour.
+                LookIcon(icon.replacingOccurrences(of: ".fill", with: ""))
+                    .foregroundStyle(Look.ink)
                     .frame(width: 30, height: 30)
-                    .background(accent.color, in: RoundedRectangle(cornerRadius: 8))
                 VStack(alignment: .leading, spacing: 1) {
                     Text(accent.name)
                         .font(.headline)

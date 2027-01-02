@@ -15,7 +15,7 @@ struct OwnersView: View {
     var body: some View {
         let snapshot = data.snapshot
         let isEditable = snapshot.canEdit
-        List {
+        ModuleList {
             Section {
                 ForEach(snapshot.owners) { owner in
                     Button {
@@ -48,7 +48,7 @@ struct OwnersView: View {
                     try? context.saveIfNeeded()
                 }
             } footer: {
-                Text("Tap someone to rename them or pick their colour. Joint is an owner like anyone else. Deleting someone keeps their accounts and metals, with no owner.")
+                Text("Tap someone to rename them or pick their colour. Joint is an owner like anyone else. Deleting someone keeps their accounts, metals and points, with no owner.")
             }
 
             Section {
@@ -62,9 +62,10 @@ struct OwnersView: View {
             }
         }
         .navigationTitle("People")
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if isEditable {
-                ToolbarItem(placement: .primaryAction) {
+                BarItem {
                     Button {
                         adding = true
                     } label: {
@@ -87,6 +88,8 @@ struct OwnersView: View {
         let metals = owner.metalItems?.count ?? 0
         var parts = [owner.kind.displayName, counted(accounts, "account")]
         if metals > 0 { parts.append(counted(metals, "metal item")) }
+        let points = owner.pointsAccounts?.count ?? 0
+        if points > 0 { parts.append(counted(points, "points account")) }
         return parts.joined(separator: " · ")
     }
 
@@ -117,7 +120,7 @@ private struct OwnerEditorView: View {
 
     var body: some View {
         SheetStack {
-            Form {
+            ModuleForm {
                 Section {
                     HStack(spacing: 14) {
                         Text(initials)

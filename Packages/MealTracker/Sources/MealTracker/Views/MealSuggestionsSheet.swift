@@ -2,7 +2,7 @@ import Core // Also stands in on macOS for the iOS-only SwiftUI API below.
 import CoreData
 import SwiftUI
 
-/// Suggest Meals: something for each lunch and dinner still open in a week, to
+/// Suggest Meals: something for each meal still open in a week, to
 /// look over, swap and turn down before any of it is added.
 struct MealSuggestionsSheet: View {
     let week: MealWeek
@@ -30,10 +30,10 @@ struct MealSuggestionsSheet: View {
     var body: some View {
         let shelf = fetch.shelf
         let availability = advisor.availability(isEnabled: isAdvisorEnabled)
-        let open = MealSuggestionEngine.openSlots(in: week, meals: shelf.meals, roster: shelf.roster, today: today)
+        let open = MealSuggestionEngine.openSlots(in: week, meals: shelf.meals, ideas: shelf.ideas, roster: shelf.roster, today: today)
         let accepted = session.draft.accepted
         SheetStack {
-            Form {
+            ModuleForm {
                 if let engine = session.engine {
                     if engine.hasNothing {
                         ContentUnavailableView(
@@ -45,7 +45,7 @@ struct MealSuggestionsSheet: View {
                         ContentUnavailableView(
                             "Everything Is Planned",
                             systemImage: "checkmark.circle",
-                            description: Text("There's no open lunch or dinner left in this week.")
+                            description: Text("There's no open meal left in this week.")
                         )
                     } else {
                         askSection(shelf, availability: availability, basis: engine.basis)
@@ -67,6 +67,7 @@ struct MealSuggestionsSheet: View {
                     Button("Add to Week") {
                         isAdding = true
                         if MealDesk(context: context, container: container).add(accepted, today: today) > 0 {
+                            if accepted.contains(where: { !$0.prep.isEmpty }) { Task { await MealPrepReminders.askForPermission() } }
                             dismiss()
                         } else {
                             isAdding = false
@@ -86,7 +87,7 @@ struct MealSuggestionsSheet: View {
         }
         // A week is long: at a form's usual height the Mac showed one day of it.
         .frame(minHeight: layout == .sidebar ? 640 : nil)
-        .tint(MealTrackerModule.accent.color)
+        .moduleTint()
         .onAppear {
             if !session.hasStarted { suggest(shelf, availability: availability) }
         }
@@ -113,7 +114,7 @@ struct MealSuggestionsSheet: View {
             if availability == .available {
                 HStack(spacing: 8) {
                     Image(systemName: "sparkles")
-                        .foregroundStyle(MealTrackerModule.accent.color)
+                        .foregroundStyle(.moduleAccent)
                         .accessibilityHidden(true)
                     TextField("Anything in mind?", text: $wish, prompt: Text("Lighter, quick, something new"))
                         .labelsHidden()
@@ -123,7 +124,7 @@ struct MealSuggestionsSheet: View {
                     if !wish.isEmpty {
                         Button("Clear", systemImage: "xmark.circle.fill") { wish = "" }
                             .labelStyle(.iconOnly)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(LayoutColor(phone: Look.secondary, mac: .secondary))
                             .buttonStyle(.borderless)
                     }
                 }
@@ -152,6 +153,18 @@ struct MealSuggestionsSheet: View {
             Section(MealDayText.short(day)) {
                 ForEach(rows[day] ?? []) { row in
                     MealSuggestionRow(row: row, choices: session.draft.choices(for: row.ref), session: session)
+                    if row.isKept, let prep = row.candidate?.prep, !prep.isEmpty {
+                        MealFlowLayout {
+                            ForEach(prep) { step in
+                                let isOn = !row.dropped.contains(step.id)
+                                MealChip(title: "\(step.title) · \(step.timing.text())", symbol: isOn ? "bell" : "bell.slash", isOn: isOn) {
+                                    withAnimation { session.toggle(step.id, row.ref) }
+                                }
+                            }
+                        }
+                        .accessibilityElement(children: .contain)
+                        .accessibilityLabel("Prep for \(row.candidate?.title ?? "")")
+                    }
                 }
             }
         }
@@ -169,6 +182,7 @@ private struct MealSuggestionRow: View {
     let session: MealSuggestionSession
 
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.moduleLayout) private var moduleLayout
 
     var body: some View {
         let layout = typeSize.isAccessibilitySize
@@ -202,7 +216,7 @@ private struct MealSuggestionRow: View {
                 }
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
-                .foregroundStyle(MealTrackerModule.accent.color)
+                .foregroundStyle(.moduleAccent)
             }
         }
     }
@@ -210,7 +224,7 @@ private struct MealSuggestionRow: View {
     /// Big enough to tap beside a row that does something else.
     private func icon(_ title: String, _ symbol: String) -> some View {
         Label(title, systemImage: symbol)
-            .frame(minWidth: 36, minHeight: 44)
+            .frame(minWidth: moduleLayout.tapHeight(mac: 36), minHeight: 44)
             .contentShape(.rect)
     }
 
@@ -221,7 +235,7 @@ private struct MealSuggestionRow: View {
         Button { withAnimation { session.setKept(!row.isKept, row.ref) } } label: {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Image(systemName: row.isKept ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(row.isKept ? AnyShapeStyle(MealTrackerModule.accent.color) : AnyShapeStyle(.secondary))
+                    .foregroundStyle(row.isKept ? AnyShapeStyle(.moduleAccent) : AnyShapeStyle(.secondary))
                     .imageScale(.large)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(row.ref.slot.title)

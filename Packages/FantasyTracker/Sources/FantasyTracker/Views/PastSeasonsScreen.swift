@@ -14,28 +14,27 @@ struct PastSeasonsScreen: View {
         NavigationStack {
             Group {
                 if past.isEmpty {
-                    ContentUnavailableView {
-                        Label("No past seasons", systemImage: "clock.arrow.circlepath")
-                    } description: {
-                        Text("A season moves here once there's a newer one.")
-                    }
+                    ModuleEmpty("No past seasons", systemImage: "clock.arrow.circlepath", message: "A season moves here once there's a newer one.")
                     .scrollsForRefresh()
                 } else if layout == .sidebar {
                     MacPastSeasons(seasons: past.map(SeasonLedger.init)) { id in
                         opened = past.first { $0.uri == id }
                     }
                 } else {
-                    List(past) { season in
-                        NavigationLink {
-                            SeasonPage(season: season, leagues: fetch.leagues) {}
-                        } label: {
-                            PastSeasonRow(ledger: SeasonLedger(season))
+                    ModuleList {
+                        ForEach(past) { season in
+                            NavigationLink {
+                                SeasonPage(season: season, leagues: fetch.leagues) {}
+                            } label: {
+                                PastSeasonRow(ledger: SeasonLedger(season))
+                            }
                         }
                     }
                 }
             }
             .refreshesFromCloud()
             .navigationTitle("Past Seasons")
+            .moduleScreen()
             .navigationDestination(item: $opened) { season in
                 SeasonPage(season: season, leagues: fetch.leagues) {}
             }
@@ -71,12 +70,12 @@ private struct PastSeasonRow: View {
     }
 }
 
-/// The trophy in the accent, the name beside it.
+/// The trophy (in the accent on the Mac), the name beside it.
 private struct ChampionLabel: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
         HStack(spacing: 6) {
             configuration.icon
-                .foregroundStyle(FantasyTrackerModule.accent.color)
+                .foregroundStyle(.moduleMark)
                 .imageScale(.small)
             configuration.title
         }

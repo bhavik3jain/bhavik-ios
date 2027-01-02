@@ -84,6 +84,17 @@ public enum FinanceFold {
             return key(lhs) < key(rhs)
         }
 
+        /// As `balances`, for points: by account, then one someone entered,
+        /// then the larger, then the record.
+        func pointsBalances(_ lhs: SharedFinancePointsBalance, _ rhs: SharedFinancePointsBalance) -> Bool {
+            let left = lhs.account.map(FinanceFold.pointsAccountKey) ?? ""
+            let right = rhs.account.map(FinanceFold.pointsAccountKey) ?? ""
+            if left != right { return left < right }
+            if lhs.edited != rhs.edited { return lhs.edited }
+            if lhs.amount != rhs.amount { return lhs.amount > rhs.amount }
+            return key(lhs) < key(rhs)
+        }
+
         /// By category, then the larger limit, then the record.
         func budgets(_ lhs: SharedFinanceBudget, _ rhs: SharedFinanceBudget) -> Bool {
             let left = SpendingSummary.key(lhs.category)
@@ -222,6 +233,7 @@ public enum FinanceFold {
             // Owner → accounts and metals nullify, so re-point before deleting.
             for account in live(owner.accounts) { account.owner = kept }
             for item in live(owner.metalItems) { item.owner = kept }
+            for account in live(owner.pointsAccounts) { account.owner = kept }
             owner.managedObjectContext?.delete(owner)
             changed = true
         }
@@ -238,6 +250,21 @@ public enum FinanceFold {
             // Account → balances and charges cascade: re-point them first.
             for balance in live(account.balances) { balance.account = kept }
             for transaction in live(account.transactions) { transaction.card = kept }
+            movePerks(from: account, to: kept, sameStore: true)
+            account.managedObjectContext?.delete(account)
+            changed = true
+        }
+
+        var pointsByKey: [String: SharedFinancePointsAccount] = [:]
+        for account in live(household.pointsAccounts).sorted(by: { tiebreak.survivorOrder($0, $0.createdAt, $1, $1.createdAt) }) {
+            let key = pointsAccountKey(account)
+            guard let kept = pointsByKey[key] else {
+                pointsByKey[key] = account
+                continue
+            }
+            fillBlanks(of: kept, from: account)
+            // Account → balances cascade: re-point them first.
+            for balance in live(account.balances) { balance.account = kept }
             account.managedObjectContext?.delete(account)
             changed = true
         }
@@ -258,6 +285,8 @@ public enum FinanceFold {
         if Set(owners).count != owners.count { return true }
         let accounts = live(household.accounts).map(accountKey)
         if Set(accounts).count != accounts.count { return true }
+        let points = live(household.pointsAccounts).map(pointsAccountKey)
+        if Set(points).count != points.count { return true }
         return !copiedTwice(live(household.metalItems), createdAt: \.createdAt, tiebreak: .local) {
             metalKey($0.name, owner: $0.owner)
         }.isEmpty || !copiedTwice(live(household.transactions), createdAt: \.createdAt, tiebreak: .local, key: transactionKey).isEmpty
@@ -331,14 +360,15 @@ public enum FinanceFold {
         return changed
     }
 
-    /// Two balances for one account, or two budgets for one category.
+    /// Two balances for one account, points included, or two budgets for one category.
     static func hasCollidingChildren(_ month: SharedFinanceMonth) -> Bool {
         let accounts = live(month.balances).compactMap { $0.account?.objectID }
         let categories = live(month.budgets).map { SpendingSummary.key($0.category) }
-        return Set(accounts).count != accounts.count || Set(categories).count != categories.count
+        let points = live(month.pointsBalances).compactMap { $0.account?.objectID }
+        return Set(accounts).count != accounts.count || Set(categories).count != categories.count || Set(points).count != points.count
     }
 
-    /// Moves (or, across stores, copies) `source`'s balances and budgets onto
+    /// Moves (or, across stores, copies) `source`'s balances, points and budgets onto
     /// `target`, and fills in whatever `target` is missing. `source` is left
     /// for the caller to delete.
     ///
@@ -356,7 +386,8 @@ public enum FinanceFold {
         into target: SharedFinanceMonth,
         sameStore: Bool,
         tiebreak: Tiebreak,
-        account mapped: (SharedFinanceAccount) -> SharedFinanceAccount?
+        account mapped: (SharedFinanceAccount) -> SharedFinanceAccount?,
+        pointsAccount mappedPoints: (SharedFinancePointsAccount) -> SharedFinancePointsAccount? = { $0 }
     ) {
         if target.goldPricePerOz == 0 { target.goldPricePerOz = source.goldPricePerOz }
         if target.silverPricePerOz == 0 { target.silverPricePerOz = source.silverPricePerOz }
@@ -385,6 +416,27 @@ public enum FinanceFold {
                 balance.month = target
             } else {
                 _ = SharedFinanceBalance(account: account, month: target, amount: balance.amount, edited: balance.edited)
+            }
+        }
+
+        let points = live(source.pointsBalances).sorted(by: tiebreak.pointsBalances)
+        for balance in isSelf ? points.reversed() : points {
+            guard let account = balance.account.flatMap(mappedPoints) else { continue }
+            let existing = live(target.pointsBalances)
+                .filter { $0 != balance && $0.account == account }
+                .sorted(by: tiebreak.pointsBalances)
+                .first
+            if let existing, !isSelf || tiebreak.pointsBalances(existing, balance) {
+                if balance.edited && !existing.edited {
+                    existing.amount = balance.amount
+                    existing.edited = true
+                }
+                if sameStore { balance.managedObjectContext?.delete(balance) }
+            } else if sameStore {
+                balance.account = account
+                balance.month = target
+            } else {
+                _ = SharedFinancePointsBalance(account: account, month: target, amount: balance.amount, edited: balance.edited)
             }
         }
 
@@ -477,6 +529,7 @@ public enum FinanceFold {
             if let match = accountsByKey[key] {
                 if match.limit == 0 { match.limit = account.limit }
                 if match.annualFee == 0 { match.annualFee = account.annualFee }
+                movePerks(from: account, to: match, sameStore: sameStore)
                 accountMap[account.objectID] = match
                 continue
             }
@@ -495,6 +548,8 @@ public enum FinanceFold {
                 )
                 moved.limit = account.limit
                 moved.annualFee = account.annualFee
+                moved.usesPerYear = account.usesPerYear
+                movePerks(from: account, to: moved, sameStore: false)
                 moved.isArchived = account.isArchived
                 moved.createdAt = account.createdAt
             }
@@ -511,21 +566,60 @@ public enum FinanceFold {
             accountMap[account.objectID] ?? (sameStore ? account : nil)
         }
 
-        // Months, with their balances and budgets.
+        // Points accounts.
+        var pointsByKey: [String: SharedFinancePointsAccount] = [:]
+        for account in target.sortedPointsAccounts {
+            pointsByKey[pointsAccountKey(account)] = pointsByKey[pointsAccountKey(account)] ?? account
+        }
+        var pointsMap: [NSManagedObjectID: SharedFinancePointsAccount] = [:]
+        var nextPointsSort = ((target.pointsAccounts ?? []).map(\.sortOrder).max() ?? -1) + 1
+        for account in source.sortedPointsAccounts {
+            let owner = mappedOwner(account.owner)
+            let key = pointsAccountKey(account, owner: owner)
+            if let match = pointsByKey[key] {
+                fillBlanks(of: match, from: account)
+                pointsMap[account.objectID] = match
+                continue
+            }
+            let moved: SharedFinancePointsAccount
+            if sameStore {
+                account.household = target
+                account.owner = owner
+                moved = account
+            } else {
+                moved = SharedFinancePointsAccount(name: account.name, kind: account.kind, household: target, owner: owner)
+                moved.program = account.program
+                moved.memberNumber = account.memberNumber
+                moved.status = account.status
+                moved.expiresAt = account.expiresAt
+                moved.notes = account.notes
+                moved.isArchived = account.isArchived
+                moved.createdAt = account.createdAt
+            }
+            moved.sortOrder = nextPointsSort
+            nextPointsSort += 1
+            pointsByKey[key] = moved
+            pointsMap[account.objectID] = moved
+        }
+        let mappedPoints: (SharedFinancePointsAccount) -> SharedFinancePointsAccount? = { account in
+            pointsMap[account.objectID] ?? (sameStore ? account : nil)
+        }
+
+        // Months, with their balances, points and budgets.
         let months = live(source.months).sorted { lhs, rhs in
             if lhs.yearMonth != rhs.yearMonth { return lhs.yearMonth < rhs.yearMonth }
             return tiebreak.months(lhs, rhs)
         }
         for month in months {
             if let match = live(target.months).filter({ $0.yearMonth == month.yearMonth }).min(by: tiebreak.months) {
-                fold(month, into: match, sameStore: sameStore, tiebreak: tiebreak, account: mappedAccount)
+                fold(month, into: match, sameStore: sameStore, tiebreak: tiebreak, account: mappedAccount, pointsAccount: mappedPoints)
             } else if sameStore {
                 month.household = target
-                fold(month, into: month, sameStore: true, tiebreak: tiebreak, account: mappedAccount)
+                fold(month, into: month, sameStore: true, tiebreak: tiebreak, account: mappedAccount, pointsAccount: mappedPoints)
             } else if let period = month.period {
                 let copy = SharedFinanceMonth(period: period, household: target)
                 copy.createdAt = month.createdAt
-                fold(month, into: copy, sameStore: false, tiebreak: tiebreak, account: mappedAccount)
+                fold(month, into: copy, sameStore: false, tiebreak: tiebreak, account: mappedAccount, pointsAccount: mappedPoints)
             }
         }
 
@@ -609,6 +703,60 @@ public enum FinanceFold {
 
     static func accountKey(_ displayName: String, _ category: AccountCategory, owner: SharedFinanceOwner?) -> String {
         "\(FinanceMonthExchange.accountKey(displayName, category))|\(FinanceMonthExchange.nameKey(owner?.name ?? ""))"
+    }
+
+    /// Name, programme, kind, member number and whose. Two accounts with
+    /// different numbers are two accounts, whatever they're called.
+    static func pointsAccountKey(_ account: SharedFinancePointsAccount) -> String {
+        pointsAccountKey(account, owner: account.owner)
+    }
+
+    static func pointsAccountKey(_ account: SharedFinancePointsAccount, owner: SharedFinanceOwner?) -> String {
+        [account.name, account.program, account.kind.rawValue, account.memberNumber, owner?.name ?? ""]
+            .map(FinanceMonthExchange.nameKey)
+            .joined(separator: "|")
+    }
+
+    /// What only the copy about to go had typed in.
+    private static func fillBlanks(of kept: SharedFinancePointsAccount, from copy: SharedFinancePointsAccount) {
+        if kept.status.isEmpty { kept.status = copy.status }
+        if kept.notes.isEmpty { kept.notes = copy.notes }
+        if kept.expiresAt == nil { kept.expiresAt = copy.expiresAt }
+    }
+
+    /// Puts one card's perks on another: re-pointed within a store, copied
+    /// across two. One the other card already has gives it its uses instead.
+    private static func movePerks(from source: SharedFinanceAccount, to target: SharedFinanceAccount, sameStore: Bool) {
+        if target.renewsOn.isEmpty { target.renewsOn = source.renewsOn }
+        var byKey: [String: SharedFinanceCardPerk] = [:]
+        for perk in target.sortedPerks { byKey[perkKey(perk)] = byKey[perkKey(perk)] ?? perk }
+        for perk in source.sortedPerks {
+            let match = byKey[perkKey(perk)]
+            if match == nil, sameStore {
+                perk.card = target
+                continue
+            }
+            let kept = match ?? SharedFinanceCardPerk(copying: perk, onto: target)
+            var seen = Set(live(kept.uses).map(useKey))
+            for use in live(perk.uses) where seen.insert(useKey(use)).inserted {
+                if sameStore {
+                    use.perk = kept
+                } else {
+                    let copy = SharedFinancePerkUse(perk: kept, day: use.usedOn, amount: use.amount)
+                    copy.createdAt = use.createdAt
+                }
+            }
+            if sameStore { perk.managedObjectContext?.delete(perk) }
+        }
+    }
+
+    private static func perkKey(_ perk: SharedFinanceCardPerk) -> String {
+        "\(FinanceMonthExchange.nameKey(perk.name))|\(perk.frequencyRaw)|\(perk.resetRaw)"
+    }
+
+    /// The moment too: two halves of one credit used on one day are two uses.
+    private static func useKey(_ use: SharedFinancePerkUse) -> String {
+        "\(use.usedOn)|\(use.amount)|\(Int(use.createdAt.timeIntervalSince1970))"
     }
 
     static func metalKey(_ name: String, owner: SharedFinanceOwner?) -> String {

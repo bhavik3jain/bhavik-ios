@@ -159,6 +159,10 @@ extension EnvironmentValues {
 final class HoldingsModeRequest {
     static let shared = HoldingsModeRequest()
     var showsMetals = false
+    /// The Summary's "All Points Accounts".
+    var showsPoints = false
+    /// A card perks reminder, the widget, or the Summary's card perks.
+    var showsPerks = false
 }
 
 // MARK: - Presenting a route
@@ -264,6 +268,9 @@ private struct HoldingsSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             HoldingsView()
+                // A sheet, not one of the module's own screens: its chevron
+                // would have closed Finance, not this.
+                .environment(\.moduleHome, nil)
             Divider()
             HStack {
                 Spacer()
@@ -284,7 +291,7 @@ struct ReportChargesView: View {
 
     var body: some View {
         let transactions = query.transactions(in: data.snapshot.transactions)
-        List {
+        ModuleList {
             if transactions.isEmpty {
                 Section {
                     Text("No charges here any more.")

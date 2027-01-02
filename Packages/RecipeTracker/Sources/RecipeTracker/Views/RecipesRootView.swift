@@ -8,7 +8,7 @@ struct RecipesRootView: View {
     @Environment(\.recipesPersistentContainer) private var container
 
     /// The Mac sidebar's own selection when it picks the section; nil on the
-    /// phone, where the tab bar's selection below does.
+    /// phone, where the section pill's selection below does.
     var section: Binding<String>?
     @State private var ownSection = RecipeTrackerModule.sections[0].id
     /// Where a tapped notification is going: a recipe, or one being cooked.
@@ -21,7 +21,7 @@ struct RecipesRootView: View {
             default: RecipesScreen(destination: $destination)
             }
         }
-        .tint(RecipeTrackerModule.accent.color)
+        .moduleTint()
         .task {
             #if DEBUG
             if RecipeDebugSeed.isRequested {

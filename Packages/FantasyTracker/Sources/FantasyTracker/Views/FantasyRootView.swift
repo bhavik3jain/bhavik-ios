@@ -8,7 +8,7 @@ struct FantasyRootView: View {
     @Environment(\.fantasyPersistentContainer) private var container
 
     /// The Mac sidebar's own selection when it picks the section; nil on the
-    /// phone, where the tab bar's selection below does.
+    /// phone, where the section pill's selection below does.
     var section: Binding<String>?
     @State private var ownSection = FantasyTrackerModule.sections[0].id
 
@@ -20,7 +20,7 @@ struct FantasyRootView: View {
             default: SeasonScreen()
             }
         }
-        .tint(FantasyTrackerModule.accent.color)
+        .moduleTint()
         #if DEBUG
         .task {
             guard FantasyDebugSeed.isRequested else { return }

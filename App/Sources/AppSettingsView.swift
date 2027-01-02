@@ -7,7 +7,6 @@ import FuelTracker
 import GymTracker
 import MealTracker
 import ParcelTracker
-import PointsTracker
 import RecipeTracker
 import SwiftData
 import SwiftUI
@@ -56,25 +55,19 @@ struct AppSettingsView: View {
     @StateObject private var guidePlaceFetch = ManagedObjectFetch<SharedGuidePlace>(SharedGuidePlace.fetchRequest())
     private var guides: [SharedGuide] { guideFetch.results }
     private var guidePlaces: [SharedGuidePlace] { guidePlaceFetch.results }
-    // Points is Core Data too — same reasoning as Explore's fetches above.
-    @Environment(\.pointsManagedObjectContext) private var pointsContext
-    @StateObject private var pointsOwnerFetch = ManagedObjectFetch<SharedPointsOwner>(SharedPointsOwner.fetchRequest())
-    @StateObject private var pointsAccountFetch = ManagedObjectFetch<SharedPointsAccount>(SharedPointsAccount.fetchRequest())
-    private var pointsOwners: [SharedPointsOwner] { pointsOwnerFetch.results }
-    private var pointsAccounts: [SharedPointsAccount] { pointsAccountFetch.results }
-    // Finance is Core Data too — same reasoning as Points' fetches above.
+    // Finance is Core Data too — same reasoning as Explore's fetches above.
     @Environment(\.financeManagedObjectContext) private var financeContext
     @StateObject private var financeOwnerFetch = ManagedObjectFetch<SharedFinanceOwner>(SharedFinanceOwner.fetchRequest())
     @StateObject private var financeAccountFetch = ManagedObjectFetch<SharedFinanceAccount>(SharedFinanceAccount.fetchRequest())
     private var financeOwners: [SharedFinanceOwner] { financeOwnerFetch.results }
     private var financeAccounts: [SharedFinanceAccount] { financeAccountFetch.results }
-    // Recipes is Core Data too — same reasoning as Points' fetches above.
+    // Recipes is Core Data too — same reasoning as Finance's fetches above.
     @Environment(\.recipesManagedObjectContext) private var recipesContext
     @StateObject private var recipeFetch = ManagedObjectFetch<SharedRecipe>(SharedRecipe.fetchRequest())
     @StateObject private var recipeCookFetch = ManagedObjectFetch<SharedRecipeCook>(SharedRecipeCook.fetchRequest())
     private var recipes: [SharedRecipe] { recipeFetch.results }
     private var recipeCooks: [SharedRecipeCook] { recipeCookFetch.results }
-    // To-Do is Core Data too — same reasoning as Points' fetches above.
+    // To-Do is Core Data too — same reasoning as Finance's fetches above.
     @Environment(\.todoManagedObjectContext) private var todoContext
     @StateObject private var todoFetch = ManagedObjectFetch<SharedTodoItem>(SharedTodoItem.fetchRequest())
     @StateObject private var doneTodoFetch = ManagedObjectFetch<SharedTodoItem>(
@@ -82,7 +75,7 @@ struct AppSettingsView: View {
     )
     private var todos: [SharedTodoItem] { todoFetch.results }
     private var doneTodos: [SharedTodoItem] { doneTodoFetch.results }
-    // Meals and Fantasy are Core Data too — same reasoning as Points' above.
+    // Meals and Fantasy are Core Data too — same reasoning as Finance's above.
     @Environment(\.mealsManagedObjectContext) private var mealsContext
     @StateObject private var mealFetch = ManagedObjectFetch<SharedMealEntry>(SharedMealEntry.fetchRequest())
     @StateObject private var mealIdeaFetch = ManagedObjectFetch<SharedMealIdea>(SharedMealIdea.fetchRequest())
@@ -91,7 +84,7 @@ struct AppSettingsView: View {
     @StateObject private var fantasyManagerFetch = ManagedObjectFetch<SharedFantasyManager>(SharedFantasyManager.fetchRequest())
 
     var body: some View {
-        Form {
+        SettingsForm {
             Section {
                 Picker("Appearance", selection: $appearanceRaw) {
                     ForEach(Appearance.allCases) { option in
@@ -177,6 +170,7 @@ struct AppSettingsView: View {
                     TrackerRow(
                         accent: module.accent,
                         icon: module.icon,
+                        lineIcon: module.lineIcon,
                         detail: trackerDetail(for: module),
                         syncState: syncState
                     )
@@ -203,11 +197,6 @@ struct AppSettingsView: View {
             guard let exploreContext else { return }
             guideFetch.start(context: exploreContext)
             guidePlaceFetch.start(context: exploreContext)
-        }
-        .task(id: pointsContext) {
-            guard let pointsContext else { return }
-            pointsOwnerFetch.start(context: pointsContext)
-            pointsAccountFetch.start(context: pointsContext)
         }
         .task(id: financeContext) {
             guard let financeContext else { return }
@@ -250,7 +239,6 @@ struct AppSettingsView: View {
         case .tv: "\(counted(shows.count, "show")), \(counted(movies.count, "movie"))"
         case .parcels: counted(parcels.count, "order")
         case .fuel: "\(counted(vehicles.count, "vehicle")), \(counted(fuelEntries.count, "entry", plural: "entries"))"
-        case .points: "\(counted(pointsOwners.count, "person", plural: "people")), \(counted(pointsAccounts.count, "account"))"
         case .finance: "\(counted(financeOwners.count, "person", plural: "people")), \(counted(financeAccounts.count, "account"))"
         case .recipes: "\(counted(recipes.count, "recipe")), cooked \(counted(recipeCooks.count, "time"))"
         case .todo: "\(counted(todos.count, "to-do")), \(doneTodos.count) done"
@@ -263,16 +251,13 @@ struct AppSettingsView: View {
 private struct TrackerRow: View {
     let accent: ModuleAccent
     let icon: String
+    let lineIcon: String
     let detail: String
     let syncState: CloudSyncState
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: icon)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 26, height: 26)
-                .background(accent.color, in: RoundedRectangle(cornerRadius: 7))
+            TrackerIcon(accent: accent, icon: icon, lineIcon: lineIcon)
 
             VStack(alignment: .leading, spacing: 1) {
                 Text(accent.name)
@@ -287,5 +272,38 @@ private struct TrackerRow: View {
                 .foregroundStyle(syncState.isHealthy ? Color.secondary : Color.orange)
                 .accessibilityLabel(syncState.isHealthy ? "Syncing" : "Not syncing")
         }
+    }
+}
+
+/// Settings' pages: the phone's cards, and a plain form in the Mac's window.
+struct SettingsForm<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        #if os(iOS)
+        ModuleForm { content }
+        #else
+        Form { content }
+        #endif
+    }
+}
+
+/// A tracker's picture in a settings list: a white symbol on its own colour on
+/// the Mac, as in its sidebar; a plain line one on the phone, as on home.
+struct TrackerIcon: View {
+    let accent: ModuleAccent
+    let icon: String
+    let lineIcon: String
+
+    var body: some View {
+        #if os(macOS)
+        Image(systemName: icon)
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: 26, height: 26)
+            .background(accent.color, in: RoundedRectangle(cornerRadius: 7))
+        #else
+        LookIcon(lineIcon, size: 18).frame(width: 28)
+        #endif
     }
 }

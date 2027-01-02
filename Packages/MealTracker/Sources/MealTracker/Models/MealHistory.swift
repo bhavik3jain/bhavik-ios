@@ -20,10 +20,10 @@ enum MealHistory {
             }
     }
 
-    /// "Pasta, Tacos, Curry + Rice and 5 more": the dinners first, each meal
-    /// once.
+    /// "Pasta, Tacos, Curry + Rice and 5 more": the dinners first, then the
+    /// lunches, and what's the same most mornings after those. Each meal once.
     static func summary(_ board: MealBoard, limit: Int = 4) -> String {
-        let slots = board.days.map(\.dinner) + board.days.map(\.lunch)
+        let slots = board.days.map(\.dinner) + board.days.map(\.lunch) + board.days.map(\.breakfast) + board.days.flatMap(\.extras)
         var seen: Set<String> = []
         let titles = slots.flatMap(\.lines).filter(\.isPlanned).map(\.title).filter { seen.insert(MealText.folded($0)).inserted }
         guard !titles.isEmpty else {
@@ -39,7 +39,8 @@ enum MealHistory {
     struct Hit: Identifiable, Equatable {
         let id: String
         let day: MealDay
-        let slot: MealSlot
+        /// "Dinner", or what an extra was called.
+        let slotTitle: String
         let title: String
         /// Who had it, nil when it was for everybody.
         let label: String?
@@ -54,18 +55,19 @@ enum MealHistory {
             guard meal.day <= today, meal.state == .planned else { return false }
             let title = MealText.folded(meal.title)
             return words.allSatisfy { title.contains($0) }
-        }.map { MealSlotRef(day: $0.day, slot: $0.slot) })
+        }.map(\.ref))
         let byDay = Dictionary(grouping: meals, by: \.day)
         return refs
-            // Dinner is the later of a day's two.
-            .sorted { $0.day == $1.day ? $0.slot == .dinner && $1.slot == .lunch : $0.day > $1.day }
+            // The later of a day's first.
+            .sorted { ($0.day, $0.slot.order, $0.key) > ($1.day, $1.slot.order, $1.key) }
             .flatMap { ref in
-                MealSlotPlan(day: ref.day, slot: ref.slot, meals: byDay[ref.day] ?? [], roster: roster).lines
+                let plan = MealSlotPlan(ref, meals: byDay[ref.day] ?? [], roster: roster)
+                return plan.lines
                     .filter { line in
                         let title = MealText.folded(line.title)
                         return line.isPlanned && words.allSatisfy { title.contains($0) }
                     }
-                    .map { Hit(id: $0.id, day: ref.day, slot: ref.slot, title: $0.title, label: $0.label) }
+                    .map { Hit(id: $0.id, day: ref.day, slotTitle: plan.title, title: $0.title, label: $0.label) }
             }
     }
 }

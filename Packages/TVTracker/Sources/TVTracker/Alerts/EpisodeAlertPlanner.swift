@@ -10,10 +10,11 @@ import Foundation
 /// streaming service's whole season would otherwise be ten banners at 9:00).
 /// Soonest first, and no more than `maximumAlerts`: iOS keeps only an app's
 /// 64 soonest pending requests and silently drops the rest, and Finance's
-/// twelve month-start reminders share that allowance.
+/// twelve month-start reminders, Recipes' eight, Meals' sixteen prep steps
+/// and weekly one share that allowance: 62 in all.
 public enum EpisodeAlertPlanner {
     public static let horizonDays = 21
-    public static let maximumAlerts = 40
+    public static let maximumAlerts = 25
     /// Every request's identifier starts with this, so a reschedule clears
     /// exactly these and nothing else (Finance's are `finance.monthStart.`).
     public static let identifierPrefix = "tv.newEpisode."

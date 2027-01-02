@@ -27,6 +27,9 @@ public extension RecipeTrackerModule {
             // the cook says it better.
             if change.kind == .updated, !change.updatedProperties.isEmpty,
                change.updatedProperties.isSubset(of: ["updatedAt", "ways", "cooks"]) { return nil }
+            // Given when somebody linked it in Meals: nothing in it changed.
+            if change.kind == .updated, !change.updatedProperties.isEmpty,
+               change.updatedProperties.isSubset(of: ["linkKey", "updatedAt", "ways", "cooks"]) { return nil }
             return description(cookbook, "\(verb(change.kind)) \(recipeName(recipe))")
 
         case let way as SharedRecipeWay:

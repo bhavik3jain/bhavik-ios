@@ -32,7 +32,7 @@ struct ParcelHomePeek: View {
                             parcel.name.isEmpty ? parcel.trackingNumber : parcel.name,
                             detail: detail(for: parcel),
                             value: parcel.status.displayName,
-                            tint: parcel.status == .exception ? .red : ParcelTrackerModule.accent.color
+                            tint: parcel.status == .exception ? Look.red : nil
                         )
                     }
                     if active.count > 4 {

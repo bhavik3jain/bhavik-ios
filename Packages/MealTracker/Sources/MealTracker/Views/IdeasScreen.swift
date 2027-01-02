@@ -23,7 +23,7 @@ struct IdeasScreen: View {
         let book = MealIdeaBook(shelf.ideas, matching: query)
         let uses = MealUses(shelf.meals, today: today)
         NavigationStack {
-            List {
+            ModuleList {
                 ForEach(book.categories) { category in
                     // With no categories at all a heading that says so is noise.
                     Section(category.title.isEmpty ? (book.categories.count > 1 ? "No Category" : "") : category.title) {
@@ -46,9 +46,10 @@ struct IdeasScreen: View {
             .refreshesFromCloud()
             .searchable(text: $query, prompt: "Search ideas")
             .navigationTitle("Ideas")
+            .moduleScreen()
             .toolbar {
                 if canAdd {
-                    ToolbarItem(placement: .primaryAction) {
+                    BarItem {
                         Menu {
                             Button("Add Idea", systemImage: "lightbulb") { isAdding = true }
                             Button("Paste a List", systemImage: "list.bullet.clipboard") { isPasting = true }
@@ -58,7 +59,7 @@ struct IdeasScreen: View {
                         .help("Add ideas")
                     }
                 }
-                ToolbarItem(placement: layout.secondaryToolbarPlacement) {
+                BarItem(layout.secondaryToolbarPlacement) {
                     Button("Household", systemImage: "person.2") { showsHousehold = true }
                         .help("Who you plan with, and who can see this")
                 }
@@ -68,8 +69,9 @@ struct IdeasScreen: View {
         .sheet(isPresented: $isAdding) { MealIdeaEditor(idea: nil, object: nil, today: today) }
         .sheet(isPresented: $isPasting) { MealPasteView() }
         .mealHousehold(isPresented: $showsHousehold, today: today)
-        .webSheet($page, tint: MealTrackerModule.accent.color)
+        .webSheet($page, tint: layout.accent)
         .keepsCurrent($today)
+        .keepsMealsBusy("ideas", while: editing != nil || isAdding || isPasting || showsHousehold || page != nil)
     }
 
     private func row(_ idea: MealIdea, uses: MealUses, isEditable: Bool, delete: @escaping () -> Void) -> some View {
@@ -86,6 +88,9 @@ struct IdeasScreen: View {
                     Text(uses.caption(for: idea.title))
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                    if !idea.prep.isEmpty {
+                        MealPrepCaption(text: idea.prep.map(\.title).joined(separator: ", "))
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(.rect)
@@ -94,6 +99,7 @@ struct IdeasScreen: View {
             if let url = MealLink.url(idea.link) {
                 Button("Open Link", systemImage: "link") { page = WebPage(url: url) }
                     .labelStyle(.iconOnly)
+                    .frame(minWidth: layout == .sidebar ? nil : 44, minHeight: layout == .sidebar ? nil : 44)
                     .buttonStyle(.borderless)
                     .help(url.absoluteString)
                     .accessibilityLabel("Open the link for \(idea.title)")
@@ -122,14 +128,10 @@ struct IdeasScreen: View {
     }
 
     private func empty(canAdd: Bool) -> some View {
-        ContentUnavailableView {
-            Label("No ideas yet", systemImage: "lightbulb")
-        } description: {
-            Text("Keep the meals you like to have here, to pick from when you plan. A list from Notes can be pasted in.")
-        } actions: {
+        ModuleEmpty("No ideas yet", systemImage: "lightbulb", message: "Keep the meals you like to have here, to pick from when you plan. A list from Notes can be pasted in.") {
             if canAdd {
                 Button("Paste a List") { isPasting = true }
-                    .primaryActionStyle(tint: MealTrackerModule.accent.color)
+                    .modulePrimaryAction()
                 Button("Add Idea") { isAdding = true }
             }
         }
@@ -150,8 +152,12 @@ struct MealIdeaEditor: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.managedObjectContext) private var context
     @Environment(\.mealsPersistentContainer) private var container
+    @Environment(\.recipeCatalogue) private var catalogue
+    @Environment(\.moduleLayout) private var layout
 
     private var fetch = MealFetch()
+    /// Read once: it goes through the store.
+    @State private var recipes: [RecipeCatalogueItem] = []
     @State private var draft: MealIdeaDraft
     @State private var original: MealIdeaDraft
     @State private var page: WebPage?
@@ -174,13 +180,13 @@ struct MealIdeaEditor: View {
         // if it had worked.
         let isThere = isNew && shelf.ideas.contains { MealText.squeezed($0.title) == MealText.squeezed(draft.title) }
         SheetStack {
-            Form {
+            ModuleForm {
                 Section {
                     TextField("Meal", text: $draft.title)
                     heading("Category", text: $draft.category, choices: shelf.ideas.categoryTitles)
                     heading("Group (optional)", text: $draft.group, choices: shelf.ideas.groupTitles(in: draft.category))
                 } footer: {
-                    if isThere { Text("That's already in Ideas.").foregroundStyle(.orange) }
+                    if isThere { Text("That's already in Ideas.").foregroundStyle(.moduleWarning) }
                 }
                 Section {
                     TextField("Variations", text: $draft.variantsText, axis: .vertical)
@@ -189,6 +195,16 @@ struct MealIdeaEditor: View {
                     Text("Variations")
                 } footer: {
                     Text("What it can be made with, one on each line.")
+                }
+                Section {
+                    PrepStepList(steps: $draft.prep, isEditable: isEditable)
+                } header: {
+                    Text("Prep")
+                } footer: {
+                    Text("Copied onto the meal when you plan it, where each one can still be changed or left out.")
+                }
+                if isEditable ? draft.isLinked || !recipes.isEmpty : draft.isLinked {
+                    recipeSection(isEditable: isEditable)
                 }
                 Section {
                     TextField("Link", text: $draft.link)
@@ -232,8 +248,38 @@ struct MealIdeaEditor: View {
             }
             .interactiveDismissDisabled(draft != original)
         }
-        .tint(MealTrackerModule.accent.color)
-        .webSheet($page, tint: MealTrackerModule.accent.color)
+        .moduleTint()
+        .onAppear { recipes = catalogue?.recipes() ?? [] }
+        .webSheet($page, tint: layout.accent)
+    }
+
+    private func recipeSection(isEditable: Bool) -> some View {
+        let linked = recipes.linked(key: draft.recipeKey, name: draft.recipeName)
+        return Section {
+            if draft.isLinked {
+                LabeledContent("Recipe", value: linked?.name ?? draft.recipeName)
+                if isEditable {
+                    if let linked, !draft.prep.missing(from: linked.prep).isEmpty {
+                        Button("Take Its Prep Steps", systemImage: "text.badge.plus") {
+                            withAnimation { draft.prep = draft.prep.adding(linked.prep) }
+                        }
+                    }
+                    Button("Unlink", role: .destructive) { withAnimation { draft.unlink() } }
+                }
+            } else {
+                Menu {
+                    ForEach(recipes) { recipe in
+                        Button(recipe.name) {
+                            withAnimation { draft.link(to: recipe, key: catalogue?.linkKey(for: recipe.id) ?? recipe.linkKey) }
+                        }
+                    }
+                } label: {
+                    Label("Link a Recipe", systemImage: "book.closed")
+                }
+            }
+        } footer: {
+            if !draft.isLinked { Text("Takes the prep steps saved with it.") }
+        }
     }
 
     /// Typed, or picked from the ones in use.

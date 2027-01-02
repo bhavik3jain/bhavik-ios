@@ -1,8 +1,9 @@
+import Core
 import CoreData
 import SwiftUI
 
-/// The top of the Plan: what's still to arrange, a tap from the whole list.
-/// Not a seventh face of the trip — see `TripSection` for why six is the limit.
+/// The top of the Mac's Plan: what's still to arrange, a tap from the whole
+/// list. The phone's is `PhoneTripTasksCard`.
 struct TripTasksCard: View {
     let trip: SharedTrip
     let canEdit: Bool
@@ -95,6 +96,77 @@ struct TripTasksCard: View {
             }
         }
         .padding(.vertical, 2)
+    }
+}
+
+/// The phone's Plan: how much is arranged and what to see to next, a tap from
+/// the whole list.
+struct PhoneTripTasksCard: View {
+    let trip: SharedTrip
+    let canEdit: Bool
+    let now: Date
+    let open: () -> Void
+
+    @FetchRequest private var tasks: FetchedResults<SharedTripTask>
+
+    init(trip: SharedTrip, canEdit: Bool, now: Date, open: @escaping () -> Void) {
+        self.trip = trip
+        self.canEdit = canEdit
+        self.now = now
+        self.open = open
+        _tasks = FetchRequest(fetchRequest: SharedTripTask.fetch(of: trip))
+    }
+
+    var body: some View {
+        let board = TripTaskBoard(tasks)
+        switch TripTaskCardState.of(isEmpty: board.isEmpty, phase: trip.dates.phase(asOf: now), canEdit: canEdit) {
+        case .hidden:
+            EmptyView()
+        case .add:
+            Button(action: open) {
+                RowCard { LookRow("Add something to arrange", systemImage: "checklist") }
+            }
+            .buttonStyle(.pressable)
+        case .list:
+            Button(action: open) { summary(board, today: TripDay(now)) }
+                .buttonStyle(.pressable)
+                .accessibilityElement(children: .combine)
+                .accessibilityHint("Opens the list")
+        }
+    }
+
+    private func summary(_ board: TripTaskBoard, today: TripDay) -> some View {
+        let overdue = board.overdueCount(on: today)
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(board.headline)
+                    .lookFont(17, .semibold, tracking: -0.2)
+                    .foregroundStyle(Look.ink)
+                Spacer(minLength: 0)
+                if overdue > 0 {
+                    Text("\(overdue) overdue")
+                        .lookFont(15, .medium, relativeTo: .subheadline)
+                        .foregroundStyle(Look.red)
+                }
+            }
+            ProgressSegments(board.progress)
+            ForEach(board.next(2)) { entry in
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text(entry.title)
+                        .foregroundStyle(Look.ink)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if let due = entry.dueText(on: today) {
+                        Text(due).foregroundStyle(entry.isOverdue(on: today) ? Look.red : Look.secondary)
+                    }
+                }
+                .lookFont(15, relativeTo: .subheadline)
+                .multilineTextAlignment(.leading)
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .lookCard()
+        .contentShape(.rect(cornerRadius: Look.corner))
     }
 }
 

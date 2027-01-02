@@ -9,6 +9,7 @@ struct VehicleLogView: View {
     let summaries: [VehicleSummary]
     @Binding var showingAddEntry: Bool
     let perform: (VehicleChipAction, VehicleSummary) -> Void
+    let openGarage: () -> Void
 
     @Environment(\.fuelPersistentContainer) private var container
     @Environment(\.presentShareSheet) private var presentShareSheet
@@ -45,34 +46,10 @@ struct VehicleLogView: View {
                 if let vehicle, let summary, layout == .sidebar {
                     VehicleDesktopLog(vehicle: vehicle, summary: summary)
                 } else if let vehicle, let summary {
-                    List {
-                        Section {
-                            SummaryTiles(summary: summary)
-                                .listRowInsets(EdgeInsets())
-                                .listRowBackground(Color.clear)
-                        }
-
-                        Section("Fill-ups") {
-                            if fillUps.isEmpty {
-                                ContentUnavailableView(
-                                    "No fill-ups yet",
-                                    systemImage: "fuelpump",
-                                    description: Text("Add one with the + button, or import a Fuelly export in Garage.")
-                                )
-                            } else {
-                                ForEach(fillUps) { entry in
-                                    FillUpRow(entry: entry, mpg: mpgByOdometer[entry.odometer])
-                                }
-                            }
-                        }
-
-                        if !vehicle.orderedServices.isEmpty {
-                            Section("Service") {
-                                ForEach(vehicle.orderedServices) { entry in
-                                    ServiceRow(entry: entry)
-                                }
-                            }
-                        }
+                    phoneLog(vehicle, summary: summary)
+                } else if layout == .tabs {
+                    CardPage {
+                        EmptyStateCard("No cars yet", message: "Add a car, or bring one in from a Fuelly export.", button: "Open Garage", action: openGarage)
                     }
                 } else {
                     ContentUnavailableView(
@@ -91,6 +68,7 @@ struct VehicleLogView: View {
             // its vehicle switch. See `VehicleSwitcher`.
             .refreshesFromCloud()
             .navigationTitle(summary?.name ?? "Fuel")
+            .moduleScreen()
             // The Mac says who it's shared with under the toolbar's title
             // rather than in a line of its own above the list — or, with
             // several cars, beside the switcher that stands in for the title.
@@ -103,7 +81,7 @@ struct VehicleLogView: View {
             )
             .toolbar {
                 if let vehicle {
-                    ToolbarItem(placement: .primaryAction) {
+                    BarItem {
                         Button {
                             if let container {
                                 presentShareSheet(ShareSheetRequest(object: vehicle, container: container))
@@ -118,7 +96,7 @@ struct VehicleLogView: View {
                     // (AddFillUpView's own Save is gated the same way) — no
                     // point opening a sheet that can't be saved.
                     if canEdit {
-                        ToolbarItem(placement: .primaryAction) {
+                        BarItem {
                             Button {
                                 showingAddEntry = true
                             } label: {
@@ -135,6 +113,65 @@ struct VehicleLogView: View {
                 }
             }
         }
+    }
+}
+
+private extension VehicleLogView {
+    /// A `List`, which only builds the rows on screen: an imported log runs to
+    /// hundreds.
+    func phoneLog(_ vehicle: SharedVehicle, summary: VehicleSummary) -> some View {
+        let fillUps = fillUps
+        let mpg = mpgByOdometer
+        return ModuleList {
+            Section {
+                EconomyCard(summary: summary)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+            }
+
+            if !fillUps.isEmpty || summary.serviceSpend > 0 {
+                // Fuel and service are named apart. One "Total spend" used to
+                // stand for both beside fuel-only figures — $13,928 against
+                // $5,245 of fuel, with nothing on screen saying so.
+                Section("Costs") {
+                    Group {
+                        if let price = summary.averagePricePerGallon {
+                            LookRow("A gallon, on average", value: VehicleSummary.pricePerGallonText(price), showsChevron: false)
+                        }
+                        LookRow("Fuel", value: VehicleSummary.spendText(summary.fuelSpend), showsChevron: false)
+                        if summary.serviceSpend > 0 {
+                            LookRow("Service", value: VehicleSummary.spendText(summary.serviceSpend), showsChevron: false)
+                            LookRow("Altogether", value: VehicleSummary.spendText(summary.totalSpend), showsChevron: false)
+                        }
+                    }
+                    // The row is as tall as it should be by itself.
+                    .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
+                }
+            }
+
+            Section("Fill-ups") {
+                if fillUps.isEmpty {
+                    if canEdit {
+                        Button("Add a fill-up", systemImage: "plus") { showingAddEntry = true }
+                    } else {
+                        Text("No fill-ups yet").foregroundStyle(.secondary)
+                    }
+                } else {
+                    ForEach(fillUps) { entry in
+                        FillUpRow(entry: entry, mpg: mpg[entry.odometer])
+                    }
+                }
+            }
+
+            if !vehicle.orderedServices.isEmpty {
+                Section("Service") {
+                    ForEach(vehicle.orderedServices) { entry in
+                        ServiceRow(entry: entry)
+                    }
+                }
+            }
+        }
+        .phonePage()
     }
 }
 
@@ -287,97 +324,72 @@ private struct VehicleDesktopLog: View {
     }
 }
 
-private struct SummaryTiles: View {
+/// The phone's navy card: what the car gets to the gallon, and when it was last
+/// filled.
+private struct EconomyCard: View {
     let summary: VehicleSummary
 
     var body: some View {
-        VStack(spacing: 6) {
-            HStack(spacing: 10) {
-                Tile(value: VehicleSummary.mpgText(summary.averageMPG), label: "Avg MPG")
-                Tile(value: VehicleSummary.pricePerGallonText(summary.averagePricePerGallon), label: "Avg $/gal")
-                Tile(value: VehicleSummary.spendText(summary.fuelSpend), label: "Fuel spend")
+        VStack(alignment: .leading, spacing: 4) {
+            if let mpg = summary.averageMPG {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(VehicleSummary.mpgText(mpg))
+                        .lookFont(40, .semibold, tracking: -1.2, relativeTo: .largeTitle)
+                        .monospacedDigit()
+                    Text("mpg on average")
+                        .lookFont(17)
+                        .foregroundStyle(Look.Tone.navy.secondary)
+                }
+            } else {
+                Text("No mpg yet")
+                    .lookFont(24, .semibold, tracking: -0.5, relativeTo: .title2)
+                Text("It takes two full tanks.")
+                    .lookFont(15, relativeTo: .subheadline)
+                    .foregroundStyle(Look.Tone.navy.secondary)
             }
-
-            // The third tile used to read "Total spend" and summed service work
-            // as well, while the two tiles beside it were fuel-only — $13,928
-            // against $5,245 of fuel, with nothing on screen saying so. Both
-            // figures are now named rather than one standing for the other.
-            if summary.serviceSpend > 0 {
-                Text("+ \(VehicleSummary.spendText(summary.serviceSpend)) service · \(VehicleSummary.spendText(summary.totalSpend)) all-in")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+            if let line = summary.lastFillUpLine() {
+                Text(line)
+                    .lookFont(15, relativeTo: .subheadline)
+                    .foregroundStyle(Look.Tone.navy.secondary)
             }
         }
-        .padding(.horizontal)
-        .padding(.vertical, 8)
-    }
-
-    private struct Tile: View {
-        let value: String
-        let label: String
-
-        var body: some View {
-            VStack(spacing: 4) {
-                Text(value)
-                    .font(.title3)
-                    .fontWeight(.bold)
-                    .foregroundStyle(FuelTrackerModule.accent.color)
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                Text(label)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 12)
-            .background(.fill.tertiary, in: RoundedRectangle(cornerRadius: 14))
-        }
+        .foregroundStyle(Look.Tone.navy.ink)
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .navyCard()
+        .accessibilityElement(children: .combine)
     }
 }
 
 private struct FillUpRow: View {
     let entry: SharedFuelEntry
     let mpg: Double?
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var detail: String {
+        ["\(entry.odometer.formatted()) mi", entry.station, entry.isFullTank ? "" : "Partial"]
+            .filter { !$0.isEmpty }.joined(separator: " · ")
+    }
 
     var body: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(entry.date, format: .dateTime.month().day().year())
-                    .font(.subheadline)
-                HStack(spacing: 6) {
-                    Text("\(entry.odometer.formatted()) mi")
-                    if !entry.station.isEmpty {
-                        Text("· \(entry.station)")
-                    }
-                    if !entry.isFullTank {
-                        Text("· Partial")
-                            .foregroundStyle(FuelTrackerModule.accent.color)
-                    }
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            }
-
-            Spacer()
-
-            VStack(alignment: .trailing, spacing: 2) {
-                if let mpg {
-                    Text("\(mpg.formatted(.number.precision(.fractionLength(1)))) mpg")
-                        .font(.subheadline)
-                        .fontWeight(.semibold)
-                        .foregroundStyle(FuelTrackerModule.accent.color)
-                } else {
-                    Text("—")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(spacing: 12))
+        layout {
+            RowText(entry.date.formatted(.dateTime.month(.abbreviated).day().year()), detail: detail)
+            VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: 2) {
+                Text(mpg.map { "\($0.formatted(.number.precision(.fractionLength(1)))) mpg" } ?? "—")
+                    .lookFont(17, .semibold, tracking: -0.2)
+                    .foregroundStyle(mpg == nil ? Look.secondary : Look.ink)
                 Text("\(entry.gallons.formatted(.number.precision(.fractionLength(2)))) gal · \(entry.totalCost.formatted(.currency(code: "USD")))")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .lookFont(14, relativeTo: .subheadline)
+                    .foregroundStyle(Look.secondary)
             }
             .monospacedDigit()
+            .layoutPriority(1)
         }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -385,19 +397,18 @@ private struct ServiceRow: View {
     let entry: SharedFuelEntry
 
     var body: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(entry.services.isEmpty ? "Service" : entry.services)
-                    .font(.subheadline)
-                    .lineLimit(2)
-                Text("\(entry.date.formatted(.dateTime.month().day().year())) · \(entry.odometer.formatted()) mi")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
+        HStack(spacing: 12) {
+            RowText(
+                entry.services.isEmpty ? "Service" : entry.services,
+                detail: "\(entry.date.formatted(.dateTime.month(.abbreviated).day().year())) · \(entry.odometer.formatted()) mi"
+            )
             Text(entry.totalCost.formatted(.currency(code: "USD")))
-                .font(.subheadline)
+                .lookFont(17, .semibold, tracking: -0.2)
+                .foregroundStyle(Look.ink)
                 .monospacedDigit()
+                .layoutPriority(1)
         }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
     }
 }

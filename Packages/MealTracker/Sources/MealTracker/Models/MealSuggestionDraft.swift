@@ -5,6 +5,7 @@ import Foundation
 struct MealAcceptance: Equatable, Sendable {
     let ref: MealSlotRef
     let title: String
+    var prep: [PrepStep] = []
 }
 
 /// The suggested week as it's looked over. Nothing reaches the store until
@@ -18,6 +19,8 @@ struct MealSuggestionDraft: Equatable, Sendable {
         var isKept: Bool
         /// Picked here by hand, so Suggest Again leaves it alone.
         var isChosen = false
+        /// The steps of its meal that aren't wanted this time.
+        var dropped: Set<PrepStep.ID> = []
 
         var id: String { slot.id }
         var ref: MealSlotRef { slot.ref }
@@ -69,6 +72,7 @@ struct MealSuggestionDraft: Equatable, Sendable {
                 rows[index].words = before.words
                 rows[index].isChosen = true
             }
+            rows[index].dropped = before.dropped
             if before.candidate != nil, rows[index].candidate != nil { rows[index].isKept = before.isKept }
         }
     }
@@ -84,12 +88,18 @@ struct MealSuggestionDraft: Equatable, Sendable {
     }
 
     var accepted: [MealAcceptance] {
-        rows.filter(\.isKept).compactMap { row in row.candidate.map { MealAcceptance(ref: row.ref, title: $0.title) } }
+        rows.filter(\.isKept).compactMap { row in row.candidate.map { MealAcceptance(ref: row.ref, title: $0.title, prep: $0.prep.filter { !row.dropped.contains($0.id) }) } }
     }
 
     mutating func setKept(_ isKept: Bool, _ ref: MealSlotRef) {
         guard let index = index(ref), rows[index].candidate != nil else { return }
         rows[index].isKept = isKept
+    }
+
+    /// Keeps one of the meal's prep steps or leaves it out.
+    mutating func toggle(_ step: PrepStep.ID, _ ref: MealSlotRef) {
+        guard let index = index(ref) else { return }
+        rows[index].dropped.formSymmetricDifference([step])
     }
 
     /// The next best, and round to the first again after the last.

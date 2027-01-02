@@ -37,13 +37,13 @@ struct TripReviewSheet: View {
         let headline = ReviewHeadline(availability: availability, phase: phase, verdict: review.verdict)
 
         NavigationStack {
-            List {
+            ModuleList {
                 headlineSection(headline)
 
                 if review.entries.isEmpty {
                     Section {
                         Label("Nothing to fix", systemImage: "checkmark.circle")
-                            .foregroundStyle(TripTrackerModule.accent.color)
+                            .foregroundStyle(.moduleAccent)
                     } footer: {
                         Text("No overlaps, no walks longer than the time between stops, no overloaded days, and nothing outdoors under a rainy forecast.")
                     }
@@ -67,6 +67,7 @@ struct TripReviewSheet: View {
                 }
             }
             .animation(.default, value: review.entries.map(\.id))
+            .phonePage()
             .navigationTitle("Review Plan")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -108,7 +109,7 @@ struct TripReviewSheet: View {
                         .fontWeight(.medium)
                 } icon: {
                     Image(systemName: "sparkles")
-                        .foregroundStyle(TripTrackerModule.accent.color)
+                        .foregroundStyle(.moduleAccent)
                 }
             } footer: {
                 if isFinal {
@@ -166,14 +167,11 @@ private struct ReviewRow: View {
     let entry: PlanReview.Entry
     let canEdit: Bool
     let apply: (PlanCheck.Fix) -> Void
+    @Environment(\.moduleLayout) private var layout
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: entry.finding.kind.symbolName)
-                .font(.subheadline)
-                .foregroundStyle(TripTrackerModule.accent.color)
-                .frame(width: 30, height: 30)
-                .background(TripTrackerModule.accent.color.opacity(0.14), in: RoundedRectangle(cornerRadius: 8))
+            RowIcon(entry.finding.kind.symbolName, side: 30, corner: 8)
 
             VStack(alignment: .leading, spacing: 6) {
                 Text(entry.finding.kind.title)
@@ -194,9 +192,10 @@ private struct ReviewRow: View {
                                 Label(fix.title, systemImage: fix.sendsToIdeas ? "lightbulb" : "calendar.badge.plus")
                                     .multilineTextAlignment(.leading)
                             }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                            .tint(TripTrackerModule.accent.color)
+                            .moduleSecondaryAction()
+                            .controlSize(layout == .tabs ? .large : .small)
+                            .buttonBorderShape(layout == .tabs ? .capsule : .automatic)
+                            .moduleTint()
                             .disabled(!canEdit)
                         }
                     }

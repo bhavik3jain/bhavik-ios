@@ -23,13 +23,23 @@ public extension MealTrackerModule {
             // It changes whenever a meal, person or idea is added or deleted,
             // which would make one planned dinner into two changes.
             if change.kind == .updated, !properties.isEmpty, properties.isSubset(of: ["people", "entries", "ideas"]) { return nil }
+            if change.kind == .updated, !properties.isEmpty, properties.isSubset(of: ["breakfastMinute", "lunchMinute", "dinnerMinute"]) {
+                return description(planner, "changed the meal times")
+            }
             return description(planner, change.kind == .inserted ? "shared \(plannerName(planner))" : "updated \(plannerName(planner))")
 
         case let entry as SharedMealEntry:
             guard let planner = entry.planner, let day = entry.day else { return nil }
-            let slot = "\(dayName(day, asOf: now, calendar: calendar, locale: locale)) \(entry.slot.title.lowercased())"
+            let slot = "\(dayName(day, asOf: now, calendar: calendar, locale: locale)) \(slotName(entry))"
             if change.kind == .updated {
                 if isOnlyOrder(properties) { return nil }
+                // Where it went, whatever else came along: a swap is one each.
+                if !properties.isDisjoint(with: ["dayKey", "slotRaw"]) {
+                    return description(planner, "moved \(entry.state == .planned ? "\"\(entry.title)\"" : "a meal") to \(slot)")
+                }
+                if properties == ["prepEncoded"] { return description(planner, "changed the prep for \(slot)") }
+                if properties == ["timeMinute"] { return description(planner, "changed the time of \(slot)") }
+                if properties == ["slotName"] { return description(planner, "renamed a meal to \(slot)") }
                 if properties == ["notes"] { return description(planner, "edited the notes for \(slot)") }
                 if properties.contains("eatersEncoded"), !properties.contains("title"), !properties.contains("stateRaw") {
                     return description(planner, "changed who's having what for \(slot)")
@@ -76,6 +86,11 @@ public extension MealTrackerModule {
 
     private static func isOnlyOrder(_ properties: Set<String>, in change: SharedObjectChange) -> Bool {
         change.kind == .updated && isOnlyOrder(properties)
+    }
+
+    /// "dinner", or an extra's name as it was typed.
+    private static func slotName(_ entry: SharedMealEntry) -> String {
+        entry.slot == .extra ? MealText.trimmed(entry.slotName) ?? entry.slot.title.lowercased() : entry.slot.title.lowercased()
     }
 
     /// "Monday" for one in the next week, else "Mon 4 Jan". Never "today": a

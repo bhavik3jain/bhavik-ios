@@ -1,7 +1,6 @@
 import Core
 import FinanceTracker
 import MealTracker
-import PointsTracker
 import SwiftUI
 
 /// Settings' Notifications section: "Changes to shared items", plus one
@@ -21,7 +20,7 @@ import SwiftUI
 struct SharedChangeNotificationsSection: View {
     /// The trackers whose data can be shared — the Core Data ones, each
     /// with a `SharedChangeNotifier` started in `BhavikApp`.
-    static let modules: [SelectedModule] = [.trips, .explore, .fuel, .points, .finance, .tv, .recipes, .todo, .meals, .fantasy]
+    static let modules: [SelectedModule] = [.trips, .explore, .fuel, .finance, .tv, .recipes, .todo, .meals, .fantasy]
 
     @AppStorage(SharedChangeNotifications.enabledKey) private var enabled = true
     @State private var authorized = false
@@ -103,14 +102,16 @@ private struct ModuleNotificationToggle: View {
     }
 }
 
-/// The trackers' own reminders, on this device only: Finance's and Points' on
-/// the 1st, Meals' on Saturday. Their own section: they aren't about shared
+/// The trackers' own reminders, on this device only: Finance's on
+/// the 1st and before a card perk is lost, Meals' on Saturday and before each prep step. Their own section: they aren't about shared
 /// changes, and work with nothing shared at all. See `FinanceMonthReminder`,
-/// `PointsMonthReminder` and `MealPlanReminder`.
+/// `MealPlanReminder` and `MealPrepReminders`.
 struct TrackerRemindersSection: View {
     @AppStorage(FinanceMonthReminder.enabledKey) private var finance = true
-    @AppStorage(PointsMonthReminder.enabledKey) private var points = true
+    @AppStorage(CardPerkReminders.enabledKey) private var perks = true
+    @AppStorage(CardPerkReminders.badgeKey) private var perksBadge = true
     @AppStorage(MealPlanReminder.enabledKey) private var meals = true
+    @AppStorage(MealPrepReminders.enabledKey) private var mealPrep = true
 
     var body: some View {
         Section {
@@ -118,18 +119,26 @@ struct TrackerRemindersSection: View {
                 Label("Monthly Finance reminder", systemImage: "calendar.badge.clock")
             }
             .onChange(of: finance) { Task { await FinanceMonthReminder.reschedule() } }
-            Toggle(isOn: $points) {
-                Label("Monthly Points reminder", systemImage: "star.circle")
+            Toggle(isOn: $perks) {
+                Label("Card perk reminders", systemImage: "creditcard")
             }
-            .onChange(of: points) { Task { await PointsMonthReminder.reschedule() } }
+            .onChange(of: perks) { Task { await CardPerkReminders.shared.reschedule() } }
+            Toggle(isOn: $perksBadge) {
+                Label("Perks due on the app icon", systemImage: "app.badge")
+            }
+            .onChange(of: perksBadge) { Task { await CardPerkReminders.shared.reschedule() } }
             Toggle(isOn: $meals) {
                 Label("Weekly meal plan reminder", systemImage: "fork.knife")
             }
             .onChange(of: meals) { Task { await MealPlanReminder.reschedule() } }
+            Toggle(isOn: $mealPrep) {
+                Label("Meal prep reminders", systemImage: "snowflake")
+            }
+            .onChange(of: mealPrep) { Task { await MealPrepReminders.reschedule() } }
         } header: {
             Text("Reminders")
         } footer: {
-            Text("On the 1st of each month, Finance at 9 AM to fill in the month's balances and Points at 10 AM to update yours. On Saturdays at 10 AM, Meals to plan the week ahead.")
+            Text("On the 1st of each month, Finance at 9 AM to fill in the month's balances and points. Card perks at 10 AM, when one is running out and again just before it does. On Saturdays at 10 AM, Meals to plan the week ahead. Meal prep comes when each step is due: thaw, soak and the like. These are for this device only.")
         }
     }
 }

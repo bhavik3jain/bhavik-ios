@@ -51,7 +51,7 @@ struct MealShelf {
     func idea(_ idea: MealIdea) -> SharedMealIdea? { objects[idea.id] as? SharedMealIdea }
 
     func plan(_ ref: MealSlotRef) -> MealSlotPlan {
-        MealSlotPlan(day: ref.day, slot: ref.slot, meals: meals, roster: roster)
+        MealSlotPlan(ref, meals: meals, roster: roster)
     }
 
     /// Whether to offer adding anything: not to someone whose only household
@@ -67,6 +67,11 @@ struct MealShelf {
     /// Whether anything about the slot can be: one of its meals, or adding one.
     func canEdit(_ plan: MealSlotPlan, in container: NSPersistentCloudKitContainer?) -> Bool {
         canAdd || plan.meals.contains { canEdit($0.id, in: container) }
+    }
+
+    /// Whether every meal in it can be, which moving it takes.
+    func canEditAll(_ plan: MealSlotPlan, in container: NSPersistentCloudKitContainer?) -> Bool {
+        plan.meals.allSatisfy { canEdit($0.id, in: container) }
     }
 
     /// The people to pick from: those of the household a new meal would go

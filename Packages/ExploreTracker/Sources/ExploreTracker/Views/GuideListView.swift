@@ -28,17 +28,19 @@ struct GuideListView: View {
     var body: some View {
         NavigationStack {
             Group {
-                if guides.isEmpty {
+                if layout == .tabs {
+                    phone
+                } else if guides.isEmpty {
                     ContentUnavailableView {
                         Label("No guides", systemImage: "map")
                     } description: {
                         Text("A guide is a list of places — somewhere to eat, something to see, something to do. Start one for a city or a neighbourhood.")
                     } actions: {
                         Button("New Guide") { showingNewGuide = true }
-                            .primaryActionStyle(tint: ExploreTrackerModule.accent.color)
+                            .modulePrimaryAction()
                     }
                     .scrollsForRefresh()
-                } else if layout == .sidebar {
+                } else {
                     MacGuidesGrid(
                         summaries: summaries,
                         guide: guide(for:),
@@ -58,61 +60,15 @@ struct GuideListView: View {
                             }
                         })
                     }
-                } else {
-                    List {
-                        Section {
-                            ForEach(summaries) { summary in
-                                if let guide = guide(for: summary) {
-                                    NavigationLink {
-                                        GuideDetailView(guide: guide)
-                                    } label: {
-                                        GuideCard(guide: guide, summary: summary, points: guide.allPlaces.compactMap(\.point))
-                                    }
-                                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                                        // Red explicitly: the module's magenta tint otherwise
-                                        // wins, and delete looked like any other action.
-                                        Button("Delete", systemImage: "trash", role: .destructive) {
-                                            pendingDeletion = summary
-                                        }
-                                        .tint(.red)
-                                    }
-                                    .swipeActions(edge: .leading) {
-                                        pinButton(for: guide, isPinned: summary.isPinned)
-                                            .tint(ExploreTrackerModule.accent.color)
-                                    }
-                                    .contextMenu {
-                                        pinButton(for: guide, isPinned: summary.isPinned)
-                                        if let container {
-                                            Button("Share Guide", systemImage: "person.crop.circle.badge.plus") {
-                                                presentShareSheet(ShareSheetRequest(object: guide, container: container))
-                                            }
-                                        }
-                                        Button("Delete Guide", systemImage: "trash", role: .destructive) {
-                                            pendingDeletion = summary
-                                        }
-                                    }
-                                }
-                            }
-                        } header: {
-                            Text(GuideSummary.overview(summaries))
-                                .textCase(nil)
-                        } footer: {
-                            // The cards carry weather chips, and WeatherKit's terms
-                            // want its credit wherever its data is shown — gated as
-                            // Trips does, on there being anywhere to fetch it for.
-                            if summaries.contains(where: { $0.region != nil }) {
-                                WeatherAttributionView()
-                            }
-                        }
-                    }
                 }
             }
             .refreshesFromCloud()
             .navigationTitle("Guides")
+            .moduleScreen()
             .navigationDestination(item: $opened) { GuideDetailView(guide: $0) }
             .debugOpensFirstItem { opened = guides.first }
             .toolbar {
-                ToolbarItem(placement: .primaryAction) {
+                BarItem {
                     Button {
                         showingNewGuide = true
                     } label: {
@@ -154,6 +110,65 @@ struct GuideListView: View {
         }
     }
 
+    /// The guide with something left to try leads; the rest are a tap below it.
+    private var phone: some View {
+        let summaries = summaries
+        let lead = ExploreTile.lead(summaries)
+        let rest = summaries.filter { $0.id != lead?.id }
+        return CardPage {
+            if summaries.isEmpty {
+                EmptyStateCard("No guides yet", message: "A guide is a list of places: somewhere to eat, something to see, something to do. Start one for a city or a neighbourhood.", button: "Start a guide") { showingNewGuide = true }
+            }
+            if let lead, let guide = guide(for: lead) {
+                HomeTileView(ExploreTile.tile(lead), size: .top, name: lead.name) { _ in opened = guide }
+                    .contextMenu { menu(guide, summary: lead) }
+            }
+            if !rest.isEmpty {
+                CardGroup(lead == nil ? "Guides" : "More guides", inset: 66) {
+                    ForEach(rest) { summary in
+                        if let guide = guide(for: summary) { row(guide, summary: summary) }
+                    }
+                }
+            }
+            // The rows carry weather, and WeatherKit's terms want its credit
+            // wherever its data is shown — gated as Trips does, on there being
+            // anywhere to fetch it for.
+            if rest.contains(where: { $0.region != nil }) {
+                WeatherAttributionView().padding(.horizontal, 4)
+            }
+        }
+    }
+
+    private func row(_ guide: SharedGuide, summary: GuideSummary) -> some View {
+        Button { opened = guide } label: {
+            GuideCard(guide: guide, summary: summary, points: guide.allPlaces.compactMap(\.point))
+                .padding(.vertical, 10)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .contextMenu { menu(guide, summary: summary) }
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            // Red explicitly: a tint set on the module otherwise wins, and
+            // delete looked like any other action.
+            Button("Delete", systemImage: "trash", role: .destructive) { pendingDeletion = summary }
+                .tint(Look.red)
+        }
+        .swipeActions(edge: .leading) {
+            pinButton(for: guide, isPinned: summary.isPinned).tint(Look.blue)
+        }
+    }
+
+    @ViewBuilder
+    private func menu(_ guide: SharedGuide, summary: GuideSummary) -> some View {
+        pinButton(for: guide, isPinned: summary.isPinned)
+        if let container {
+            Button("Share Guide", systemImage: "person.crop.circle.badge.plus") {
+                presentShareSheet(ShareSheetRequest(object: guide, container: container))
+            }
+        }
+        Button("Delete Guide", systemImage: "trash", role: .destructive) { pendingDeletion = summary }
+    }
+
     private var deletionTitle: String {
         pendingDeletion.map { "Delete “\($0.name)”?" } ?? "Delete guide?"
     }
@@ -175,10 +190,11 @@ struct GuideListView: View {
     }
 }
 
-/// One guide in the list: a small map of its places, its name and counts, and
-/// the weather there. Every guide gets the same row — the first one used to be
-/// a large card purely because it was the newest, which read as featured for
-/// no reason. Pinned guides sort to the top and carry a pin instead.
+/// One guide in the phone's list: a small map of its places, its name and
+/// counts, and the weather there. What leads the list is the guide with
+/// something left to try (`ExploreTile.lead`): the first one used to be a
+/// large card purely because it was the newest, which read as featured for no
+/// reason. Pinned guides sort to the top and carry a pin.
 struct GuideCard: View {
     let guide: SharedGuide
     let summary: GuideSummary
@@ -191,38 +207,24 @@ struct GuideCard: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 14) {
             GuideMapThumbnail(region: summary.region, points: points)
                 .frame(width: 52, height: 52)
-                .clipShape(RoundedRectangle(cornerRadius: 11))
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .firstTextBaseline, spacing: 5) {
-                    if summary.isPinned {
-                        Image(systemName: "pin.fill")
-                            .font(.caption)
-                            .foregroundStyle(ExploreTrackerModule.accent.color)
-                            .accessibilityLabel("Pinned")
+                .clipShape(.rect(cornerRadius: 14, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                RowText(summary.name, detail: summary.detailLine)
+                if summary.isPinned || sharingLabel != nil {
+                    HStack(spacing: 10) {
+                        if summary.isPinned { Label("Pinned", systemImage: "pin.fill") }
+                        if let sharingLabel { Label(sharingLabel, systemImage: "person.2.fill") }
                     }
-                    Text(summary.name)
-                        .font(.headline)
-                        .lineLimit(2)
-                    if let sharingLabel {
-                        Label(sharingLabel, systemImage: "person.2.fill")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .labelStyle(.titleAndIcon)
-                    }
+                    .lookFont(13, relativeTo: .footnote)
+                    .foregroundStyle(Look.secondary)
                 }
-                Text(summary.detailLine)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
             }
-            Spacer(minLength: 4)
             GuideWeatherChip(point: summary.region?.center, compact: true)
                 .fixedSize()
         }
-        .padding(.vertical, 2)
     }
 }
 
@@ -231,6 +233,7 @@ struct GuideCard: View {
 struct GuideMapThumbnail: View {
     let region: GuideRegion?
     let points: [GeoPoint]
+    @Environment(\.moduleLayout) private var layout
 
     var body: some View {
         if let region {
@@ -238,7 +241,7 @@ struct GuideMapThumbnail: View {
                 ForEach(points, id: \.self) { point in
                     Annotation("", coordinate: point.coordinate) {
                         Circle()
-                            .fill(ExploreTrackerModule.accent.color)
+                            .fill(layout == .tabs ? Look.blue : ExploreTrackerModule.accent.color)
                             .stroke(.white, lineWidth: 1.5)
                             .frame(width: 8, height: 8)
                     }

@@ -11,7 +11,7 @@ struct MealPasteView: View {
     var body: some View {
         let paste = MealPaste(text)
         SheetStack {
-            Form {
+            ModuleForm {
                 Section {
                     PlainTextEditor(
                         text: $text,
@@ -25,7 +25,7 @@ struct MealPasteView: View {
                         Task { @MainActor in text = pasted }
                     }
                     .buttonBorderShape(.capsule)
-                    .tint(MealTrackerModule.accent.color)
+                    .moduleTint()
                 } footer: {
                     Text("Plain lines become categories and bullets become meals. Links come along too. You'll see it all before anything's saved.")
                 }
@@ -47,7 +47,7 @@ struct MealPasteView: View {
             }
             .interactiveDismissDisabled(MealText.trimmed(text) != nil)
         }
-        .tint(MealTrackerModule.accent.color)
+        .moduleTint()
     }
 }
 
@@ -69,7 +69,7 @@ struct MealPastePreview: View {
     var body: some View {
         let existing = fetch.shelf.ideas.map(\.title)
         let new = paste.review(kinds: kinds, existing: existing).filter(\.isNew).map(\.idea)
-        List {
+        ModuleList {
             if new.isEmpty {
                 Text("Everything here is already in Ideas.")
                     .foregroundStyle(.secondary)

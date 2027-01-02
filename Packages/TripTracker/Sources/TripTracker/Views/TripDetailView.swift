@@ -2,10 +2,8 @@ import Core
 import CoreData
 import SwiftUI
 
-/// The faces of one trip. Titles are one short word each: six of them share
-/// a segmented control the width of an iPhone (about 59 pt a segment at 13 pt
-/// on a 358 pt control — check the smallest supported iPhone after adding a
-/// seventh, or a longer word).
+/// The faces of one trip: segments in the Mac's toolbar, and on the phone a
+/// floating pill of the first three, with the rest under its More.
 ///
 /// Public so the Mac sidebar and Overview can open a trip on a given face —
 /// the Overview's nearby-ideas tile opens straight onto Nearby.
@@ -19,6 +17,10 @@ public enum TripSection: String, CaseIterable, Identifiable, Sendable {
 
     public var id: String { rawValue }
 
+    /// In the phone's pill; the others are under its More.
+    static let pill: [TripSection] = [.plan, .map, .ideas]
+    static let more: [TripSection] = [.nearby, .codes, .split]
+
     public var title: String {
         switch self {
         case .plan: "Plan"
@@ -27,6 +29,17 @@ public enum TripSection: String, CaseIterable, Identifiable, Sendable {
         case .map: "Map"
         case .codes: "Codes"
         case .split: "Split"
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .plan: "calendar"
+        case .ideas: "lightbulb"
+        case .nearby: "location"
+        case .map: "map"
+        case .codes: "ticket"
+        case .split: "divide.circle"
         }
     }
 }
@@ -82,10 +95,6 @@ struct TripDetailView: View {
     // equivalent, and nothing below binds through `$trip` anyway.
     @ObservedObject var trip: SharedTrip
 
-    // A segmented control rather than a nested TabView: the module's tab bar is
-    // already on screen, and a second bar of tabs inside a pushed screen reads as
-    // somewhere else to go rather than another view of the same trip.
-    //
     // Held outside when the Mac sidebar opened the trip, so the Overview can
     // open it on a given face; here otherwise.
     private let externalSection: Binding<TripSection>?
@@ -166,21 +175,10 @@ struct TripDetailView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        // Pinned above whichever face is showing, so switching never scrolls the
-        // header away and the map can still run edge to edge beneath it.
-        .safeAreaInset(edge: .top, spacing: 0) {
-            // The Mac has no header: the toolbar carries the title, the
-            // subtitle and the section picker, and a second title under the
-            // toolbar's own read as a double.
-            if layout == .tabs {
-                header
-            }
-        }
-        // The title is drawn big in the header, so the bar's copy is removed
-        // rather than shown twice; it stays set for the back menu and the window.
+        .modifier(TripPhoneChrome(section: sectionBinding))
         .navigationTitle(trip.title)
         .navigationBarTitleDisplayMode(.inline)
-        .modifier(TripTitleChrome(subtitle: subtitle))
+        .moduleSubtitle(subtitle)
         .modifier(IdeasInspectorChrome(isPresented: inspectorPresented) {
             TripIdeasInspector(trip: trip, day: selectedDay, weather: weather, canEdit: canEdit) { sheet = $0 }
                 .inspectorColumnWidth(min: 280, ideal: 320, max: 420)
@@ -199,7 +197,7 @@ struct TripDetailView: View {
                 }
                 if section == .split {
                     if canEdit {
-                        ToolbarItem(placement: .primaryAction) {
+                        BarItem {
                             Button {
                                 sheet = .newExpense
                             } label: {
@@ -209,7 +207,7 @@ struct TripDetailView: View {
                             .help("Add an expense to this trip's split (⇧⌘E)")
                         }
                     }
-                    ToolbarItem(placement: .primaryAction) {
+                    BarItem {
                         Button {
                             sheet = .people
                         } label: {
@@ -219,11 +217,11 @@ struct TripDetailView: View {
                     }
                 }
                 if section == .plan {
-                    ToolbarItem(placement: .primaryAction) {
+                    BarItem {
                         reviewButton
                             .help("Check this trip's plan for overlaps, tight walks and busy days")
                     }
-                    ToolbarItem(placement: .primaryAction) {
+                    BarItem {
                         Button {
                             withAnimation { showsIdeas.toggle() }
                         } label: {
@@ -234,77 +232,23 @@ struct TripDetailView: View {
                     }
                 }
             }
-            ToolbarItemGroup(placement: .primaryAction) {
-                ShareLink(
-                    item: ItineraryFile(document: ItineraryDocument(trip: trip, weather: weather)),
-                    preview: SharePreview("\(trip.title) itinerary", image: Image(systemName: "doc.richtext"))
-                ) {
-                    Image(systemName: "square.and.arrow.up")
-                }
-                .accessibilityLabel("Share trip as PDF")
-
-                Button {
-                    if let container {
-                        presentShareSheet(ShareSheetRequest(object: trip, container: container))
-                    }
-                } label: {
-                    Image(systemName: "person.crop.circle.badge.plus")
-                }
-                .disabled(container == nil)
-                .accessibilityLabel("Share trip")
-
-                // The phone keeps Review Plan in the add menu, beside the
-                // other things done to the plan; someone who can only view the
-                // trip has no add menu, so it gets a button of its own.
-                if layout == .tabs, section == .plan, !canEdit {
-                    reviewButton
-                }
-
+            if layout == .tabs {
                 if canEdit {
-                    Menu {
-                        if layout == .tabs, section == .plan {
-                            reviewButton
-                            Divider()
-                        }
-                        // On Split it's what the menu is for, so it comes
-                        // first; elsewhere it waits at the bottom.
-                        if section == .split {
-                            addExpenseButton
-                            Divider()
-                        }
-                        Button {
-                            sheet = .newItem(day: selectedDay)
-                        } label: {
-                            Label("Add to Plan", systemImage: "mappin.and.ellipse")
-                        }
-                        Button {
-                            sheet = .newItem(day: SharedItineraryItem.unassignedDayIndex)
-                        } label: {
-                            Label("Add Idea", systemImage: "lightbulb")
-                        }
-                        Button {
-                            sheet = .newFlight(day: selectedDay)
-                        } label: {
-                            Label("Add Flight", systemImage: "airplane")
-                        }
-                        Button {
-                            sheet = .newBooking
-                        } label: {
-                            Label("Add Booking", systemImage: "ticket")
-                        }
-                        if section != .split {
-                            addExpenseButton
-                        }
-                        Divider()
-                        Button {
-                            sheet = .editTrip
-                        } label: {
-                            Label("Edit Trip", systemImage: "pencil")
-                        }
-                    } label: {
-                        Image(systemName: "plus")
+                    BarItem { addMenu }
+                }
+                BarItem { optionsMenu }
+            } else {
+                ToolbarItemGroup(placement: .primaryAction) {
+                    shareItinerary(label: Image(systemName: "square.and.arrow.up"))
+                        .accessibilityLabel("Share trip as PDF")
+
+                    Button(action: shareTrip) {
+                        Image(systemName: "person.crop.circle.badge.plus")
                     }
-                    .accessibilityLabel("Add to this trip")
+                    .disabled(container == nil)
+                    .accessibilityLabel("Share trip")
+
+                    if canEdit { addMenu }
                 }
             }
         }
@@ -360,6 +304,87 @@ struct TripDetailView: View {
         }
     }
 
+    private var addMenu: some View {
+        Menu {
+            // On Split it's what the menu is for, so it comes first; elsewhere
+            // it waits at the bottom.
+            if section == .split {
+                addExpenseButton
+                Divider()
+            }
+            Button {
+                sheet = .newItem(day: selectedDay)
+            } label: {
+                Label("Add to Plan", systemImage: "mappin.and.ellipse")
+            }
+            Button {
+                sheet = .newItem(day: SharedItineraryItem.unassignedDayIndex)
+            } label: {
+                Label("Add Idea", systemImage: "lightbulb")
+            }
+            Button {
+                sheet = .newFlight(day: selectedDay)
+            } label: {
+                Label("Add Flight", systemImage: "airplane")
+            }
+            Button {
+                sheet = .newBooking
+            } label: {
+                Label("Add Booking", systemImage: "ticket")
+            }
+            if section != .split {
+                addExpenseButton
+            }
+            if layout == .sidebar {
+                Divider()
+                editTripButton
+            }
+        } label: {
+            Image(systemName: "plus")
+        }
+        .accessibilityLabel("Add to this trip")
+    }
+
+    /// What's done to the trip itself, on the phone. Its dates and who it's
+    /// shared with head the menu: they were in the header the pill replaced.
+    private var optionsMenu: some View {
+        Menu {
+            Section(subtitle) {
+                reviewButton
+                if canEdit { editTripButton }
+            }
+            Section {
+                Button("Share with People", systemImage: "person.crop.circle.badge.plus", action: shareTrip)
+                    .disabled(container == nil)
+                shareItinerary(label: Label("Share as PDF", systemImage: "square.and.arrow.up"))
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+        }
+        .accessibilityLabel("Trip options")
+    }
+
+    private var editTripButton: some View {
+        Button {
+            sheet = .editTrip
+        } label: {
+            Label("Edit Trip", systemImage: "pencil")
+        }
+    }
+
+    private func shareItinerary(label: some View) -> some View {
+        ShareLink(
+            item: ItineraryFile(document: ItineraryDocument(trip: trip, weather: weather)),
+            preview: SharePreview("\(trip.title) itinerary", image: Image(systemName: "doc.richtext"))
+        ) { label }
+    }
+
+    private func shareTrip() {
+        if let container {
+            presentShareSheet(ShareSheetRequest(object: trip, container: container))
+        }
+    }
+
     private var addExpenseButton: some View {
         Button {
             sheet = .newExpense
@@ -383,8 +408,8 @@ struct TripDetailView: View {
         .accessibilityLabel("Review Plan")
     }
 
-    /// "Italy · 6–14 Jun · Day 3 of 9 · Shared with Saloni" — what the phone's
-    /// header says under the title, as one line for the Mac's toolbar.
+    /// "Italy · 6–14 Jun · Day 3 of 9 · Shared with Sam": under the title in
+    /// the Mac's toolbar, and over the phone's options menu.
     private var subtitle: String {
         if section == .split, layout == .sidebar {
             return splitSubtitle
@@ -402,56 +427,8 @@ struct TripDetailView: View {
         let (_, people) = SplitSnapshot.people(of: trip, in: container, rows: trip.personRecords)
         return SplitWording(people: people).subtitle(ledger: trip.ledger(people: people))
     }
-
-    private var header: some View {
-        let dates = trip.dates
-        return VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(trip.title)
-                    .font(.title)
-                    .fontWeight(.bold)
-                    .lineLimit(2)
-                HStack(spacing: 8) {
-                    Text([trip.destination, ItineraryFormat.dateRange(dates)].filter { !$0.isEmpty }.joined(separator: " · "))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                    if let dayOfTrip = TripOverview.dayOfTrip(dates) {
-                        Text(dayOfTrip)
-                            .font(.caption)
-                            .fontWeight(.semibold)
-                            .foregroundStyle(TripTrackerModule.accent.color)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 2)
-                            .background(TripTrackerModule.accent.color.opacity(0.14), in: Capsule())
-                    }
-                    if let label = sharingStatus.tripBadgeLabel {
-                        Label(label, systemImage: "person.2.fill")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-
-            Picker("Section", selection: sectionBinding) {
-                ForEach(TripSection.allCases) { section in
-                    Text(section.title).tag(section)
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-        }
-        .padding(.horizontal)
-        .padding(.top, 4)
-        .padding(.bottom, 10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.bar)
-    }
 }
 
-/// The phone draws the trip's title big in its own header, so the navigation
-/// bar's copy goes; the Mac keeps the toolbar's title and puts the header's
-/// second line under it as a subtitle.
 /// The Ideas inspector exists only in the Mac's sidebar layout. Attached on the
 /// phone too, even never presented, it froze every trip: opening one re-ran
 /// TripDetailView's body in a loop at 100% CPU until the watchdog killed the
@@ -469,14 +446,30 @@ private struct IdeasInspectorChrome<Inspector: View>: ViewModifier {
     }
 }
 
-private struct TripTitleChrome: ViewModifier {
-    let subtitle: String
+/// The phone's pill of faces, floating over whichever one is showing. As an
+/// inset rather than an overlay, so a list's last row scrolls clear of it while
+/// the map still runs edge to edge beneath.
+private struct TripPhoneChrome: ViewModifier {
+    let section: Binding<TripSection>
     @Environment(\.moduleLayout) private var layout
 
     func body(content: Content) -> some View {
         switch layout {
-        case .tabs: content.toolbar(removing: .title)
-        case .sidebar: content.moduleSubtitle(subtitle)
+        case .tabs:
+            content
+                .lookPage()
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    SectionPill(selection: section, items: TripSection.pill.map(item), more: TripSection.more.map(item))
+                        .padding(.top, 8)
+                        .padding(.bottom, 4)
+                        .frame(maxWidth: .infinity)
+                }
+        case .sidebar:
+            content
         }
+    }
+
+    private func item(_ section: TripSection) -> SectionPill<TripSection>.Item {
+        .init(section, title: section.title, systemImage: section.symbolName)
     }
 }

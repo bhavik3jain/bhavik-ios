@@ -22,7 +22,7 @@ struct ImportNotesView: View {
 
     var body: some View {
         SheetStack {
-            Form {
+            ModuleForm {
                 Section {
                     PlainTextEditor(text: $text, prompt: "Paste your league note", minHeight: 220, maxHeight: 420, accessibilityLabel: "League note")
                     PasteButton(payloadType: String.self) { pasted in
@@ -54,7 +54,7 @@ struct ImportNotesView: View {
             }
             .interactiveDismissDisabled(!text.isEmpty)
         }
-        .tint(FantasyTrackerModule.accent.color)
+        .moduleTint()
     }
 
     private func read() {
@@ -72,7 +72,7 @@ struct ImportNotesView: View {
     private func preview(_ plan: FantasyImportPlan) -> some View {
         let years = Set(plan.seasons.filter { selected.contains($0.id) }.map(\.year))
         let links = plan.links.filter { !years.isDisjoint(with: $0.years) }
-        return Form {
+        return ModuleForm {
             Section("Seasons") {
                 ForEach(plan.seasons) { season in
                     Toggle(isOn: isSelected(season)) { SeasonPreview(season: season) }
@@ -167,7 +167,7 @@ private struct LinkRow: View {
                 Text("\"\(link.written)\"")
                 Text(detail)
                     .font(.caption)
-                    .foregroundStyle(link.isMissingFromMembers ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                    .foregroundStyle(link.isMissingFromMembers ? AnyShapeStyle(.moduleWarning) : AnyShapeStyle(.secondary))
             }
         }
     }

@@ -32,11 +32,7 @@ struct TripWishIcon: View {
     let length: TripLength
 
     var body: some View {
-        Image(systemName: length.symbolName)
-            .font(.subheadline)
-            .foregroundStyle(TripTrackerModule.accent.color)
-            .frame(width: 34, height: 34)
-            .background(TripTrackerModule.accent.color.opacity(0.14), in: RoundedRectangle(cornerRadius: 9))
+        RowIcon(length.symbolName)
             .accessibilityHidden(true)
     }
 }
@@ -61,6 +57,7 @@ struct TripWishListView: View {
 
     @Environment(\.managedObjectContext) private var context
     @Environment(\.tripPersistentContainer) private var container
+    @Environment(\.moduleLayout) private var layout
 
     @FetchRequest(sortDescriptors: [NSSortDescriptor(keyPath: \SharedTripWish.sortOrder, ascending: true)])
     private var wishes: FetchedResults<SharedTripWish>
@@ -73,7 +70,7 @@ struct TripWishListView: View {
         let entries = TripWishShelf(wishes).entries(length)
         let objects = Dictionary(wishes.filter { !$0.isGone }.map { ($0.rowID, $0) }, uniquingKeysWith: { first, _ in first })
         let canAdd = canAddWish(to: lists, in: container)
-        List {
+        ModuleList {
             ForEach(entries) { entry in
                 if let wish = objects[entry.id] {
                     row(entry, wish)
@@ -96,18 +93,19 @@ struct TripWishListView: View {
                 } actions: {
                     if canAdd {
                         Button("Add Trip Idea") { destination = .new }
-                            .primaryActionStyle(tint: TripTrackerModule.accent.color)
+                            .modulePrimaryAction()
                     }
                 }
             }
         }
         .refreshesFromCloud()
+        .phonePage()
         .navigationTitle(length.groupName)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .primaryAction) { ShareTripWishesButton() }
+            BarItem { ShareTripWishesButton() }
             if canAdd {
-                ToolbarItem(placement: .primaryAction) {
+                BarItem {
                     Button {
                         destination = .new
                     } label: {
@@ -153,8 +151,8 @@ struct TripWishListView: View {
             } label: {
                 Image(systemName: "calendar.badge.plus")
                     .font(.body)
-                    .foregroundStyle(TripTrackerModule.accent.color)
-                    .frame(width: 36, height: 36)
+                    .foregroundStyle(.moduleAccent)
+                    .frame(width: layout == .tabs ? 44 : 36, height: layout == .tabs ? 44 : 36)
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
@@ -165,7 +163,7 @@ struct TripWishListView: View {
         .moveDisabled(!isEditable)
         .swipeActions(edge: .leading) {
             Button("Plan", systemImage: "calendar.badge.plus") { destination = .plan(wish) }
-                .tint(TripTrackerModule.accent.color)
+                .moduleTint()
         }
         // A delete isn't asked about, so a long swipe alone doesn't do it.
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
@@ -218,7 +216,7 @@ struct TripWishEditorView: View {
     var body: some View {
         let canEdit = canEdit
         SheetStack {
-            Form {
+            ModuleForm {
                 Section {
                     TextField("Trip name", text: $draft.title)
                         .textInputAutocapitalization(.words)
@@ -265,6 +263,7 @@ struct TripWishEditorView: View {
                     }
                 }
             }
+            .phonePage()
             .navigationTitle(wish == nil ? "New Trip Idea" : canEdit ? "Edit Trip Idea" : "Trip Idea")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -281,7 +280,7 @@ struct TripWishEditorView: View {
             }
             .interactiveDismissDisabled(draft != original)
         }
-        .tint(TripTrackerModule.accent.color)
+        .moduleTint()
     }
 
     private func save() {

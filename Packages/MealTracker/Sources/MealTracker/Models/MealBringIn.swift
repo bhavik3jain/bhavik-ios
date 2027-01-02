@@ -46,9 +46,9 @@ struct MealBringIn: Equatable {
             keys[person.key] = member?.key ?? person.key
         }
 
-        var slots = Dictionary(grouping: household.meals) { MealSlotRef(day: $0.day, slot: $0.slot) }
+        var slots = Dictionary(grouping: household.meals, by: \.ref)
         for var meal in plan.meals.sorted(by: PlannedMeal.isOrdered) {
-            let ref = MealSlotRef(day: meal.day, slot: meal.slot)
+            let ref = meal.ref
             let there = slots[ref] ?? []
             var seen: Set<String> = []
             meal.eaters = meal.eaters
@@ -58,7 +58,9 @@ struct MealBringIn: Equatable {
                 }
                 .filter { seen.insert($0.key).inserted }
             let adds = { (other: PlannedMeal) in
-                keepingDetails && (Set(other.eaters.map(\.key)) != seen || Self.adds(meal.notes, to: other.notes))
+                keepingDetails && (Set(other.eaters.map(\.key)) != seen || Self.adds(meal.notes, to: other.notes)
+                    || Self.adds(meal.slotName, to: other.slotName) || (meal.time != nil && meal.time != other.time)
+                    || !other.prep.missing(from: meal.prep).isEmpty)
             }
             // "Not decided" says nothing about a slot that has something in it.
             if meal.state == .undecided, meal.eaters.isEmpty, !there.isEmpty, !keepingDetails || MealText.trimmed(meal.notes) == nil { continue }
@@ -87,6 +89,8 @@ struct MealBringIn: Equatable {
     private static func adds(_ idea: MealIdea, to other: MealIdea) -> Bool {
         adds(idea.category, to: other.category) || adds(idea.group, to: other.group)
             || adds(idea.link, to: other.link) || adds(idea.notes, to: other.notes)
+            || adds(idea.recipeKey, to: other.recipeKey) || adds(idea.recipeName, to: other.recipeName)
+            || !other.prep.missing(from: idea.prep).isEmpty
             || !Set(idea.variants.map(MealText.folded)).isSubset(of: other.variants.map(MealText.folded))
     }
 

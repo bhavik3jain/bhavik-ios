@@ -2,13 +2,21 @@ import Core // Also stands in on macOS for the iOS-only SwiftUI API below.
 import CoreData
 import SwiftUI
 
-/// Edits one lunch or dinner: what everyone's having, and who's having
-/// something else. Everything typed is a draft until Done, anyone added to the
+/// Edits one meal of a day: what everyone's having, who's having something
+/// else, what to get ready for it, and when and where in the week it is. Everything typed is a draft until Done, anyone added to the
 /// household on the way included.
 struct MealSlotEditor: View {
     let plan: MealSlotPlan
+    @Environment(\.moduleLayout) private var layout
+
+    /// An extra with no name yet: "Extra Meal" didn't fit between the phone's buttons.
+    private var title: String {
+        layout == .tabs && plan.title == MealSlot.extra.title ? "Extra" : plan.title
+    }
+    let times: MealTimes
     let today: MealDay
 
+    @Environment(\.recipeCatalogue) private var catalogue
     @Environment(\.dismiss) private var dismiss
     @Environment(\.managedObjectContext) private var context
     @Environment(\.mealsPersistentContainer) private var container
@@ -22,11 +30,14 @@ struct MealSlotEditor: View {
     @State private var naming: UUID?
     @State private var asksForName = false
     @State private var name = ""
+    /// Read once: it goes through the store.
+    @State private var recipes: [RecipeCatalogueItem] = []
 
     private struct BrowsedLine: Identifiable { let id: UUID }
 
-    init(plan: MealSlotPlan, today: MealDay) {
+    init(plan: MealSlotPlan, times: MealTimes, today: MealDay) {
         self.plan = plan
+        self.times = times
         self.today = today
         let draft = MealSlotDraft(plan)
         _draft = State(initialValue: draft)
@@ -39,9 +50,19 @@ struct MealSlotEditor: View {
         let isEditable = shelf.canEdit(plan, in: container)
         let people = shelf.choosable.map(\.eater)
         // Not the slot itself, or what's in it would be "planned for" today.
-        let uses = MealUses(shelf.meals.filter { $0.day != plan.day || $0.slot != plan.slot }, today: today)
+        let uses = MealUses(shelf.meals.filter { $0.ref != plan.ref }, today: today)
+        let minute = draft.time ?? times.minute(of: draft.move.slot)
+        let canMove = draft.canMove && shelf.canEditAll(plan, in: container)
+        let there = shelf.plan(draft.move.to)
+        let canSwap = !draft.move.isMove || shelf.canEditAll(there, in: container)
         SheetStack {
-            Form {
+            ModuleForm {
+                if plan.slot == .extra {
+                    Section {
+                        TextField("Name", text: $draft.name, prompt: Text("Name, like Snack"))
+                    }
+                    .disabled(!isEditable)
+                }
                 ForEach($draft.lines) { $line in
                     // A line that's there can be changed by whoever may change
                     // the meal; a new one by whoever can add one.
@@ -50,7 +71,10 @@ struct MealSlotEditor: View {
                         MealLineSection(
                             line: $line,
                             title: heading(for: line),
-                            slot: plan.slot,
+                            prompt: plan.slot == .extra ? "What is it?" : "What's for \(plan.slot.title.lowercased())?",
+                            mealMinute: minute,
+                            isEditable: isLineEditable,
+                            recipes: recipes,
                             people: people + draft.newPeople,
                             ideas: shelf.ideas,
                             uses: uses,
@@ -72,11 +96,24 @@ struct MealSlotEditor: View {
                         }
                     }
                 }
+                MealTimeSection(time: $draft.time, usual: times.minute(of: plan.slot))
+                    .disabled(!isEditable)
+                if canMove {
+                    MealMoveFields(move: $draft.move, there: there, canSwap: canSwap)
+                }
+                if isEditable, draft.canMove {
+                    Section {
+                        Button("Remove from the Plan", role: .destructive) {
+                            dismiss()
+                            withAnimation { MealDesk(context: context, container: container).clear(plan.ref) }
+                        }
+                    }
+                }
                 if !isEditable {
                     Section {} footer: { Text("Shared with you · View only") }
                 }
             }
-            .navigationTitle("\(MealDayText.short(plan.day)) · \(plan.slot.title)")
+            .navigationTitle("\(MealDayText.short(plan.day)) · \(title)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -86,7 +123,7 @@ struct MealSlotEditor: View {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Done", action: save)
                             .fontWeight(.semibold)
-                            .disabled(draft.problem != nil)
+                            .disabled(draft.problem != nil || !canSwap || (plan.slot == .extra && draft.isBlank))
                     }
                 }
             }
@@ -95,15 +132,16 @@ struct MealSlotEditor: View {
                 draft.addPerson(name, to: naming, among: people)
             }
             .sheet(item: $browsing) { browsed in
-                MealIdeaPicker(ideas: shelf.ideas, uses: uses) { title in
+                MealIdeaPicker(ideas: shelf.ideas, recipes: recipes, uses: uses) { title in
                     guard let index = draft.lines.firstIndex(where: { $0.id == browsed.id }) else { return }
-                    draft.lines[index].type(title)
+                    draft.lines[index].pick(title, prep: MealPrepOffer(for: title, ideas: shelf.ideas, recipes: recipes)?.steps ?? [])
                 }
             }
             // A swipe down would throw away what was typed without a word.
             .interactiveDismissDisabled(draft != original)
         }
-        .tint(MealTrackerModule.accent.color)
+        .moduleTint()
+        .onAppear { recipes = catalogue?.recipes() ?? [] }
     }
 
     private func heading(for line: MealSlotDraft.Line) -> String {
@@ -119,7 +157,31 @@ struct MealSlotEditor: View {
 
     private func save() {
         withAnimation { MealDesk(context: context, container: container).apply(draft, over: original) }
+        // Now, when it's plain what for.
+        if draft.lines.contains(where: { !$0.savedPrep.isEmpty }) { Task { await MealPrepReminders.askForPermission() } }
         dismiss()
+    }
+}
+
+/// When this one is, if that isn't when the household usually has it.
+private struct MealTimeSection: View {
+    @Binding var time: Int?
+    /// Nil for an extra, which has no usual time.
+    let usual: Int?
+
+    var body: some View {
+        Section {
+            Toggle(usual == nil ? "Set a Time" : "Different Time", isOn: Binding { time != nil } set: { time = $0 ? usual ?? 15 * 60 : nil })
+            if let time {
+                MealClockPicker(title: "Time", minute: Binding { time } set: { self.time = $0 })
+            }
+        } header: {
+            Text("Time")
+        } footer: {
+            if time == nil {
+                Text(usual.map { "Usually at \(ClockTime.text($0))." } ?? "Prep that counts back from the meal needs one.")
+            }
+        }
     }
 }
 
@@ -128,7 +190,11 @@ struct MealSlotEditor: View {
 private struct MealLineSection: View {
     @Binding var line: MealSlotDraft.Line
     let title: String
-    let slot: MealSlot
+    let prompt: String
+    /// When the meal is, for what its steps count back from.
+    let mealMinute: Int?
+    let isEditable: Bool
+    let recipes: [RecipeCatalogueItem]
     let people: [MealEater]
     let ideas: [MealIdea]
     let uses: MealUses
@@ -146,9 +212,9 @@ private struct MealLineSection: View {
             if !line.isForTheRest { who }
 
             HStack {
-                TextField(slot == .lunch ? "What's for lunch?" : "What's for dinner?", text: typed, axis: .vertical)
+                TextField(prompt, text: typed, axis: .vertical)
                     .foregroundStyle(line.state == .planned ? .primary : .secondary)
-                if !ideas.isEmpty {
+                if !ideas.isEmpty || !recipes.isEmpty {
                     Button("Browse Ideas", systemImage: "lightbulb", action: browse)
                         .labelStyle(.iconOnly)
                         .buttonStyle(.borderless)
@@ -158,12 +224,12 @@ private struct MealLineSection: View {
 
             if line.state == .planned {
                 if let leftovers, line.trimmedTitle == nil {
-                    Button { line.type(leftovers) } label: {
+                    Button { line.pick(leftovers, prep: []) } label: {
                         MealChoiceLabel(title: leftovers, detail: "Last night's dinner", symbol: "takeoutbag.and.cup.and.straw")
                     }
                 }
                 ForEach(idea == nil ? MealSuggestion.matching(line.title, in: ideas) : []) { suggestion in
-                    Button { line.type(suggestion.text) } label: {
+                    Button { line.pick(suggestion.text, prep: offer(for: suggestion.text)?.steps ?? []) } label: {
                         MealChoiceLabel(title: suggestion.title, detail: uses.caption(for: suggestion.ideaTitle), symbol: "lightbulb")
                     }
                 }
@@ -173,6 +239,8 @@ private struct MealLineSection: View {
                     Toggle("Add “\(title)” to Ideas", isOn: $line.addsIdea)
                 }
             }
+
+            if line.state == .planned, line.trimmedTitle != nil || !line.prep.isEmpty { prep }
 
             MealFlowLayout {
                 MealChip(title: "Not at home", symbol: "house.slash", isOn: line.state == .notNeeded) { line.toggle(.notNeeded) }
@@ -191,7 +259,22 @@ private struct MealLineSection: View {
             Text(title)
         } footer: {
             // Done waits for it.
-            if let problem = line.problem { Text(problem).foregroundStyle(.orange) }
+            if let problem = line.problem { Text(problem).foregroundStyle(.moduleWarning) }
+        }
+    }
+
+    private func offer(for title: String) -> MealPrepOffer? {
+        MealPrepOffer(for: title, ideas: ideas, recipes: recipes)
+    }
+
+    @ViewBuilder
+    private var prep: some View {
+        PrepStepList(steps: $line.prep, isEditable: isEditable) { $0.problem(mealMinute: mealMinute) }
+        // Typed and not picked, so nothing came along with it.
+        if isEditable, let offer = offer(for: line.title), let missing = offer.missing(from: line.prep) {
+            Button { withAnimation { line.prep = line.prep.adding(missing) } } label: {
+                MealChoiceLabel(title: "Add Prep from \(offer.source)", detail: missing.map(\.title).joined(separator: ", "), symbol: "text.badge.plus")
+            }
         }
     }
 
@@ -259,6 +342,8 @@ private struct MealChoiceLabel: View {
 /// Every idea, to pick one from.
 struct MealIdeaPicker: View {
     let ideas: [MealIdea]
+    /// The saved recipes, those that aren't ideas already after the ideas.
+    var recipes: [RecipeCatalogueItem] = []
     let uses: MealUses
     let pick: (String) -> Void
 
@@ -267,8 +352,12 @@ struct MealIdeaPicker: View {
 
     var body: some View {
         let book = MealIdeaBook(ideas, matching: query)
+        let wanted = MealText.folded(query)
+        let recipes = recipes.filter { recipe in
+            (wanted.isEmpty || MealText.folded(recipe.name).contains(wanted)) && !recipe.name.isEmpty && ideas.idea(for: recipe.name) == nil
+        }
         SheetStack {
-            List {
+            ModuleList {
                 ForEach(book.categories) { category in
                     Section(category.title.isEmpty ? "No Category" : category.title) {
                         ForEach(category.groups) { group in
@@ -277,9 +366,21 @@ struct MealIdeaPicker: View {
                         }
                     }
                 }
+                if !recipes.isEmpty {
+                    Section("From Recipes") {
+                        ForEach(recipes) { recipe in
+                            Button { choose(recipe.name) } label: {
+                                Text(recipe.name)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .contentShape(.rect)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
             }
             .overlay {
-                if book.isEmpty { ContentUnavailableView.search(text: query) }
+                if book.isEmpty, recipes.isEmpty { ContentUnavailableView.search(text: query) }
             }
             .searchableUnderTitle(text: $query, prompt: "Search ideas")
             .navigationTitle("Ideas")
@@ -290,7 +391,7 @@ struct MealIdeaPicker: View {
                 }
             }
         }
-        .tint(MealTrackerModule.accent.color)
+        .moduleTint()
     }
 
     private func row(_ idea: MealIdea) -> some View {
@@ -331,7 +432,7 @@ struct MealGroupLabel: View {
         Text(title)
             .font(.subheadline)
             .fontWeight(.semibold)
-            .foregroundStyle(MealTrackerModule.accent.color)
+            .foregroundStyle(.moduleMark)
             .accessibilityAddTraits(.isHeader)
     }
 }

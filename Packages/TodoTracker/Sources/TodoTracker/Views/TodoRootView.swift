@@ -8,7 +8,7 @@ struct TodoRootView: View {
     @Environment(\.todoPersistentContainer) private var container
 
     /// The Mac sidebar's own selection when it picks the section; nil on the
-    /// phone, where the tab bar's selection below does.
+    /// phone, where the section pill's selection below does.
     var section: Binding<String>?
     @State private var ownSection = TodoTrackerModule.sections[0].id
 
@@ -19,7 +19,7 @@ struct TodoRootView: View {
             default: WeekScreen()
             }
         }
-        .tint(TodoTrackerModule.accent.color)
+        .moduleTint()
         #if DEBUG
         .task {
             guard TodoDebugSeed.isRequested else { return }

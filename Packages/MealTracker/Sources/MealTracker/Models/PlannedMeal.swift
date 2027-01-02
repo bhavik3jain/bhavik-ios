@@ -1,3 +1,4 @@
+import Core
 import Foundation
 
 /// One meal as the screens read it: plain values, so a row still on screen
@@ -14,6 +15,15 @@ struct PlannedMeal: Identifiable, Equatable, Sendable {
     var notes = ""
     var sortOrder = 0.0
     var createdAt = Date.distantPast
+    /// Which of a day's extras it's in; see `MealSlotRef.key`.
+    var slotKey = ""
+    /// What that extra is called.
+    var slotName = ""
+    /// When it's eaten, when that isn't the household's usual time.
+    var time: Int?
+    var prep: [PrepStep] = []
+
+    var ref: MealSlotRef { MealSlotRef(day: day, slot: slot, key: slotKey) }
 
     static func isOrdered(_ lhs: PlannedMeal, before rhs: PlannedMeal) -> Bool {
         (lhs.sortOrder, lhs.createdAt, lhs.id) < (rhs.sortOrder, rhs.createdAt, rhs.id)
@@ -33,7 +43,11 @@ extension PlannedMeal {
             eaters: entry.eaters,
             notes: entry.notes,
             sortOrder: entry.sortOrder,
-            createdAt: entry.createdAt
+            createdAt: entry.createdAt,
+            slotKey: entry.ref?.key ?? "",
+            slotName: MealText.trimmed(entry.slotName) ?? "",
+            time: entry.time,
+            prep: entry.prep
         )
     }
 }

@@ -26,6 +26,8 @@ struct TodoItemRow: View {
 
     @Environment(\.managedObjectContext) private var context
     @Environment(\.todoPersistentContainer) private var container
+    @Environment(\.moduleLayout) private var layout
+    @ScaledMetric(relativeTo: .body) private var ring: CGFloat = 22
     @State private var isChoosingPlace = false
 
     private var desk: TodoDesk { TodoDesk(context: context, container: container) }
@@ -33,14 +35,7 @@ struct TodoItemRow: View {
     var body: some View {
         let isEditable = desk.isEditable(item)
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Button(action: toggle) {
-                Image(systemName: entry.isDone ? "checkmark.circle.fill" : "circle")
-                    .font(.title3)
-                    .foregroundStyle(entry.isDone ? AnyShapeStyle(TodoTrackerModule.accent.color) : AnyShapeStyle(.secondary))
-                    .frame(width: TodoRowMetrics.checkWidth)
-                    .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
+            check
             .disabled(!isEditable)
             .accessibilityLabel(entry.title)
             .accessibilityValue(entry.isDone ? "Done" : "Not done")
@@ -59,7 +54,7 @@ struct TodoItemRow: View {
                 if showsPlannedDay, let day = entry.day {
                     Text("from \(TodoDayText.short(day))")
                         .font(.caption)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(.moduleWarning)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -74,10 +69,10 @@ struct TodoItemRow: View {
         .swipeActions(edge: .leading) {
             if isEditable {
                 Button(entry.isDone ? "Not Done" : "Done", systemImage: entry.isDone ? "arrow.uturn.backward" : "checkmark", action: toggle)
-                    .tint(.green)
+                    .tint(layout == .sidebar ? .green : Look.green)
                 if offersToday, !entry.isDone {
                     Button("Today", systemImage: "sun.max") { go(.today(today)) }
-                        .tint(TodoTrackerModule.accent.color)
+                        .tint(layout.accent)
                 }
             }
         }
@@ -86,9 +81,9 @@ struct TodoItemRow: View {
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             if isEditable {
                 Button("Delete", systemImage: "trash", action: delete)
-                    .tint(.red)
+                    .tint(layout == .sidebar ? .red : Look.red)
                 Button("Move", systemImage: "calendar") { isChoosingPlace = true }
-                    .tint(TodoTrackerModule.accent.color)
+                    .tint(layout.accent)
             }
         }
         .contextMenu {
@@ -106,6 +101,34 @@ struct TodoItemRow: View {
         // A swipe button can't open a menu, so the swipe's Move asks here.
         .confirmationDialog("Move “\(entry.title)”", isPresented: $isChoosingPlace, titleVisibility: .visible) { places }
         .draggableTodo(entry, enabled: isEditable)
+    }
+
+    /// A ring to tick: a 44 pt target on the phone, red for what's overdue.
+    @ViewBuilder
+    private var check: some View {
+        if layout == .sidebar {
+            Button(action: toggle) {
+                Image(systemName: entry.isDone ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(entry.isDone ? AnyShapeStyle(.moduleAccent) : AnyShapeStyle(.secondary))
+                    .frame(width: TodoRowMetrics.checkWidth)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+        } else {
+            Button(action: toggle) {
+                LookCheckMark(isDone: entry.isDone, ring: showsPlannedDay ? Look.red : nil)
+                    .frame(width: ring, height: ring)
+                    .padding(11)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .padding(-11)
+            .frame(width: max(ring, TodoRowMetrics.checkWidth))
+            .sensoryFeedback(.success, trigger: entry.isDone) { _, done in done }
+            // A shape has no baseline: this one sits on the title's first line.
+            .alignmentGuide(.firstTextBaseline) { [ring] in $0[VerticalAlignment.center] + ring * 0.27 }
+        }
     }
 
     private var places: some View {

@@ -16,7 +16,8 @@ struct GarageView: View {
     @State private var importResult: ImportResult?
     @State private var confirmingMerge = false
     @State private var mergeResult: String?
-    /// The Mac's context-menu delete, confirmed: a car takes every fill-up with it.
+    /// The car whose delete is being confirmed: it takes every fill-up with it. The
+    /// phone's swipe used to do it without asking.
     @State private var pendingDelete: SharedVehicle?
 
     private enum ImportResult: Identifiable {
@@ -44,7 +45,7 @@ struct GarageView: View {
                         delete: { pendingDelete = $0 }
                     )
                     .toolbar {
-                        ToolbarItem(placement: .primaryAction) {
+                        BarItem {
                             Button {
                                 showingImporter = true
                             } label: {
@@ -52,7 +53,7 @@ struct GarageView: View {
                             }
                             .help("Import a CSV exported from Fuelly")
                         }
-                        ToolbarItem(placement: .primaryAction) {
+                        BarItem {
                             Button {
                                 newVehicleName = ""
                                 showingAddVehicle = true
@@ -61,25 +62,26 @@ struct GarageView: View {
                             }
                         }
                     }
-                    .confirmationDialog(
-                        "Delete \(pendingDelete?.name ?? "car")?",
-                        isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
-                        titleVisibility: .visible
-                    ) {
-                        Button("Delete Car", role: .destructive) {
-                            if let pendingDelete { modelContext.delete(pendingDelete) }
-                            pendingDelete = nil
-                            try? modelContext.saveIfNeeded()
-                        }
-                    } message: {
-                        Text("Every fill-up and service record for it is deleted too, on every device.")
-                    }
                 } else {
                     list
                 }
             }
+            .confirmationDialog(
+                "Delete \(pendingDelete?.name ?? "car")?",
+                isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
+                titleVisibility: .visible
+            ) {
+                Button("Delete Car", role: .destructive) {
+                    if let pendingDelete { modelContext.delete(pendingDelete) }
+                    pendingDelete = nil
+                    try? modelContext.saveIfNeeded()
+                }
+            } message: {
+                Text("Every fill-up and service record for it is deleted too, on every device.")
+            }
             .refreshesFromCloud()
             .navigationTitle("Garage")
+            .moduleScreen()
             .fileImporter(
                 isPresented: $showingImporter,
                 allowedContentTypes: [.commaSeparatedText, .text],
@@ -126,7 +128,7 @@ struct GarageView: View {
     }
 
     private var list: some View {
-        List {
+        ModuleList {
             if !duplicates.isEmpty {
                 Section {
                     Button("Merge Duplicate Cars…", systemImage: "rectangle.stack.badge.minus") {
@@ -137,31 +139,28 @@ struct GarageView: View {
                 }
             }
 
-            Section("Vehicles") {
+            Section("Cars") {
                 ForEach(vehicles) { vehicle in
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(vehicle.name)
-                            if let label = sharingLabel(for: vehicle) {
-                                Label(label, systemImage: "person.2.fill")
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                                    .labelStyle(.titleAndIcon)
+                    let about = [counted(vehicle.orderedFillUps.count, "fill-up"), sharingLabel(for: vehicle) ?? ""]
+                    RowText(vehicle.name, detail: about.filter { !$0.isEmpty }.joined(separator: " · "))
+                        .padding(.vertical, 4)
+                        .swipeActions {
+                            // A read-only participant gets no delete at all.
+                            if canEdit(vehicle) {
+                                // Not the destructive role: that takes the row
+                                // out before anyone has confirmed.
+                                Button("Delete", systemImage: "trash") { pendingDelete = vehicle }.tint(Look.red)
                             }
                         }
-                        Spacer()
-                        Text("\(vehicle.orderedFillUps.count) fill-ups")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
+                        .contextMenu {
+                            if canEdit(vehicle) {
+                                Button("Delete Car…", systemImage: "trash", role: .destructive) { pendingDelete = vehicle }
+                            }
+                        }
                 }
-                .onDelete(perform: deleteVehicles)
 
-                Button {
-                    newVehicleName = ""
-                    showingAddVehicle = true
-                } label: {
-                    Label("Add Vehicle", systemImage: "plus")
+                Button(action: addVehicle) {
+                    Label("Add Car", systemImage: "plus")
                 }
             }
 
@@ -175,6 +174,17 @@ struct GarageView: View {
                 Text("Import a CSV exported from Fuelly. Fill-ups and service records are added for every vehicle in the file, and anything already imported is skipped.")
             }
         }
+        .phonePage()
+        .toolbar {
+            BarItem {
+                Button("Add Car", systemImage: "plus", action: addVehicle)
+            }
+        }
+    }
+
+    private func addVehicle() {
+        newVehicleName = ""
+        showingAddVehicle = true
     }
 
     private func message(for summary: ImportSummary) -> String {
@@ -214,17 +224,6 @@ struct GarageView: View {
         case .failure(let error):
             importResult = .failure(error.localizedDescription)
         }
-    }
-
-    private func deleteVehicles(at offsets: IndexSet) {
-        // A read-only participant's swipe is silently dropped rather than
-        // hidden — `onDelete` offers the same gesture to every row, so
-        // filtering here (the same pattern `ArchivedTripsView` uses) is the
-        // only per-row way to withhold it.
-        for index in offsets where canEdit(vehicles[index]) {
-            modelContext.delete(vehicles[index])
-        }
-        try? modelContext.saveIfNeeded()
     }
 
     /// This person's own cars that appear more than once. See `FuelDuplicates`.

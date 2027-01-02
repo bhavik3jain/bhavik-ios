@@ -20,8 +20,6 @@ packages:
     path: Packages/TripTracker
   ExploreTracker:
     path: Packages/ExploreTracker
-  PointsTracker:
-    path: Packages/PointsTracker
   FinanceTracker:
     path: Packages/FinanceTracker
   RecipeTracker:
@@ -98,7 +96,6 @@ targets:
       - package: ParcelTracker
       - package: TripTracker
       - package: ExploreTracker
-      - package: PointsTracker
       - package: FinanceTracker
       - package: RecipeTracker
       - package: TodoTracker
@@ -302,8 +299,6 @@ schemes:
         - package: TripTracker/TripTrackerTests
           parallelizable: true
         - package: ExploreTracker/ExploreTrackerTests
-          parallelizable: true
-        - package: PointsTracker/PointsTrackerTests
           parallelizable: true
         - package: FinanceTracker/FinanceTrackerTests
           parallelizable: true

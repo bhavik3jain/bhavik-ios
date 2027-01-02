@@ -13,6 +13,7 @@ public final class SharedFinanceHousehold: NSManagedObject, Identifiable {
     @NSManaged public var months: Set<SharedFinanceMonth>?
     @NSManaged public var metalItems: Set<SharedFinanceMetalItem>?
     @NSManaged public var transactions: Set<SharedFinanceTransaction>?
+    @NSManaged public var pointsAccounts: Set<SharedFinancePointsAccount>?
 
     public convenience init(context: NSManagedObjectContext, name: String = "Household") {
         let entity = NSEntityDescription.entity(forEntityName: FinanceModel.EntityName.household, in: context)!
@@ -45,6 +46,7 @@ public final class SharedFinanceOwner: NSManagedObject, Identifiable {
     @NSManaged public var household: SharedFinanceHousehold?
     @NSManaged public var accounts: Set<SharedFinanceAccount>?
     @NSManaged public var metalItems: Set<SharedFinanceMetalItem>?
+    @NSManaged public var pointsAccounts: Set<SharedFinancePointsAccount>?
 
     /// Inserted into the household's own store: Core Data can't relate
     /// objects across stores, and a household shared with this device lives
@@ -85,6 +87,11 @@ public final class SharedFinanceAccount: NSManagedObject, Identifiable {
     @NSManaged public var limit: Double
     /// Cards only.
     @NSManaged public var annualFee: Double
+    /// Cards only: how many times a year it should be used, so the bank doesn't
+    /// close it. 0 for never mind. See `CardUseGoal`.
+    @NSManaged public var usesPerYear: Int
+    /// Cards only: the day its year starts again, "03-15"; empty when not set.
+    @NSManaged public var renewsOn: String
     @NSManaged public var sortOrder: Int
     /// Closed accounts stay for their history but stop rolling into new months.
     @NSManaged public var isArchived: Bool
@@ -95,6 +102,8 @@ public final class SharedFinanceAccount: NSManagedObject, Identifiable {
     @NSManaged public var balances: Set<SharedFinanceBalance>?
     /// For a card: everything charged to it.
     @NSManaged public var transactions: Set<SharedFinanceTransaction>?
+    /// For a card: its credits and benefits.
+    @NSManaged public var perks: Set<SharedFinanceCardPerk>?
 
     public convenience init(
         institution: String,
@@ -143,6 +152,8 @@ public final class SharedFinanceMonth: NSManagedObject, Identifiable {
     @NSManaged public var household: SharedFinanceHousehold?
     @NSManaged public var balances: Set<SharedFinanceBalance>?
     @NSManaged public var budgets: Set<SharedFinanceBudget>?
+    /// What each points account stood at: never money, see `SharedFinancePointsAccount`.
+    @NSManaged public var pointsBalances: Set<SharedFinancePointsBalance>?
 
     public convenience init(period: YearMonth, household: SharedFinanceHousehold) {
         let context = household.managedObjectContext!

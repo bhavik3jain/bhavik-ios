@@ -2,13 +2,54 @@ import Foundation
 
 /// Which meal of the day.
 public enum MealSlot: String, CaseIterable, Codable, Sendable {
+    case breakfast
     case lunch
     case dinner
+    /// A snack, a second dinner: a meal beside the day's three. There can be
+    /// several in a day, told apart by `MealSlotRef.key`.
+    case extra
 
-    /// Anything a later version adds reads as dinner.
+    /// The ones every day has.
+    static let daily: [MealSlot] = [.breakfast, .lunch, .dinner]
+
+    /// Anything a later version adds reads as dinner, as breakfast and extras
+    /// do in the versions before they were added.
     init(raw: String) { self = MealSlot(rawValue: raw) ?? .dinner }
 
-    var title: String { self == .lunch ? "Lunch" : "Dinner" }
+    var title: String {
+        switch self {
+        case .breakfast: "Breakfast"
+        case .lunch: "Lunch"
+        case .dinner: "Dinner"
+        case .extra: "Extra Meal"
+        }
+    }
+
+    /// Its place in the day.
+    var order: Int { Self.allCases.firstIndex(of: self) ?? 0 }
+}
+
+/// When the household eats, as minutes of the day.
+struct MealTimes: Equatable, Sendable {
+    static let breakfastDefault = 8 * 60
+    static let lunchDefault = 12 * 60
+    static let dinnerDefault = 18 * 60 + 30
+    /// What a meal with no time of its own has stored.
+    static let unset = -1
+
+    var breakfast = breakfastDefault
+    var lunch = lunchDefault
+    var dinner = dinnerDefault
+
+    /// Nil for an extra, which is whenever it says it is.
+    func minute(of slot: MealSlot) -> Int? {
+        switch slot {
+        case .breakfast: breakfast
+        case .lunch: lunch
+        case .dinner: dinner
+        case .extra: nil
+        }
+    }
 }
 
 /// Where a meal stands.

@@ -120,6 +120,7 @@ struct MealSharingNote: View {
 /// each household; after that it's on the Household screen.
 struct MealHouseholdNoticeView: View {
     let household: MealHousehold
+    @Environment(\.moduleLayout) private var layout
 
     @Environment(\.managedObjectContext) private var context
     @Environment(\.mealsPersistentContainer) private var container
@@ -150,7 +151,7 @@ struct MealHouseholdNoticeView: View {
                                 if MealDesk(context: context, container: container).bringInOtherPlans() != nil { answer() }
                             }
                         }
-                        .primaryActionStyle(tint: MealTrackerModule.accent.color)
+                        .modulePrimaryAction()
                         // What's arriving may be the same meals.
                         .disabled(isDownloading)
                         Button("Not Now") { withAnimation { answer() } }
@@ -160,11 +161,11 @@ struct MealHouseholdNoticeView: View {
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(MealTrackerModule.accent.color.opacity(0.12), in: .rect(cornerRadius: 14, style: .continuous))
+            .background(NoticeBackground())
             .padding(.horizontal)
             .padding(.vertical, 8)
             .readableWidthInSidebar(1000)
-            .background(.bar)
+            .background(layout == .sidebar ? AnyShapeStyle(.bar) : AnyShapeStyle(Look.page))
         }
     }
 
@@ -186,8 +187,20 @@ struct MealHouseholdNoticeView: View {
             }
         } icon: {
             Image(systemName: symbol)
-                .foregroundStyle(MealTrackerModule.accent.color)
+                .foregroundStyle(.moduleAccent)
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+private struct NoticeBackground: View {
+    @Environment(\.moduleLayout) private var layout
+
+    var body: some View {
+        if layout == .sidebar {
+            RoundedRectangle(cornerRadius: 14, style: .continuous).fill(MealTrackerModule.accent.color.opacity(0.12))
+        } else {
+            Color.clear.lookCard()
+        }
     }
 }

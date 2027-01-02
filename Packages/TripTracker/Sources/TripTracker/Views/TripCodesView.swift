@@ -9,6 +9,7 @@ struct TripCodesView: View {
 
     @Environment(\.managedObjectContext) private var modelContext
     @Environment(\.tripPersistentContainer) private var container
+    @Environment(\.moduleLayout) private var layout
     /// The code last copied, so its row can say so for a moment.
     @State private var copied: String?
     @State private var revealed: Set<NSManagedObjectID> = []
@@ -39,7 +40,18 @@ struct TripCodesView: View {
     }
 
     var body: some View {
-        if flights.isEmpty && groups.isEmpty {
+        if flights.isEmpty, groups.isEmpty, layout == .tabs {
+            CardPage {
+                EmptyStateCard("No codes yet", message: "Booking references for this trip's flights, stays and cars live here, one tap from the clipboard.")
+                if canEdit {
+                    RowCard(inset: 40) {
+                        Button { present(.newBooking) } label: { LookRow("Add Booking", systemImage: "ticket") }
+                        Button { present(.newFlight(day: 0)) } label: { LookRow("Add Flight", systemImage: "airplane") }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        } else if flights.isEmpty && groups.isEmpty {
             ContentUnavailableView {
                 Label("No codes yet", systemImage: "ticket")
             } description: {
@@ -53,7 +65,7 @@ struct TripCodesView: View {
                 }
             }
         } else {
-            List {
+            ModuleList {
                 if !flights.isEmpty {
                     Section("Flights") {
                         ForEach(flights) { flight in
@@ -118,6 +130,7 @@ struct TripCodesView: View {
                     }
                 }
             }
+            .phonePage()
         }
     }
 
@@ -136,14 +149,14 @@ struct TripCodesView: View {
                     revealed.insert(booking.objectID)
                 }
             }
-            .buttonStyle(.bordered)
+            .moduleSecondaryAction()
             if isRevealed {
                 Button {
                     copy(booking.secureNote)
                 } label: {
                     Image(systemName: copied == booking.secureNote ? "checkmark" : "doc.on.doc")
                 }
-                .buttonStyle(.bordered)
+                .moduleSecondaryAction()
                 .accessibilityLabel("Copy")
             }
         }
@@ -187,16 +200,17 @@ struct CodeRow: View {
     let symbolName: String
     let isCopied: Bool
     let copy: () -> Void
+    @Environment(\.moduleLayout) private var layout
 
     var body: some View {
         Button(action: copy) {
             HStack(spacing: 12) {
                 Image(systemName: symbolName)
-                    .foregroundStyle(TripTrackerModule.accent.color)
+                    .foregroundStyle(layout == .tabs ? AnyShapeStyle(Look.ink) : AnyShapeStyle(.moduleAccent))
                     .frame(width: 24)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .fontWeight(.semibold)
+                        .fontWeight(layout == .tabs ? .medium : .semibold)
                     if !detail.isEmpty {
                         Text(detail)
                             .font(.caption)
@@ -214,7 +228,7 @@ struct CodeRow: View {
                         Text(isCopied ? "Copied" : "Copy")
                             .font(.caption2)
                             .fontWeight(.semibold)
-                            .foregroundStyle(isCopied ? AnyShapeStyle(.green) : AnyShapeStyle(TripTrackerModule.accent.color))
+                            .foregroundStyle(isCopied ? AnyShapeStyle(.moduleGood) : AnyShapeStyle(.moduleAccent))
                     }
                 }
             }

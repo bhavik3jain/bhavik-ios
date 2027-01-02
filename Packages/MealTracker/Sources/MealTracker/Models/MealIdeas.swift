@@ -1,3 +1,4 @@
+import Core
 import Foundation
 
 /// One idea as the screens read it.
@@ -12,6 +13,16 @@ struct MealIdea: Identifiable, Equatable, Sendable {
     var notes = ""
     var sortOrder = 0.0
     var createdAt = Date.distantPast
+    var prep: [PrepStep] = []
+    /// The saved recipe it's linked to, which may not be on this device.
+    var recipeKey = ""
+    var recipeName = ""
+
+    /// Filed with the breakfasts, by its heading.
+    var isBreakfast: Bool {
+        let heading = MealText.folded("\(category) \(group)")
+        return ["breakfast", "brunch"].contains { heading.contains($0) }
+    }
 
     static func isOrdered(_ lhs: MealIdea, before rhs: MealIdea) -> Bool {
         (lhs.sortOrder, lhs.createdAt, lhs.id) < (rhs.sortOrder, rhs.createdAt, rhs.id)
@@ -30,7 +41,10 @@ extension MealIdea {
             link: idea.link,
             notes: idea.notes,
             sortOrder: idea.sortOrder,
-            createdAt: idea.createdAt
+            createdAt: idea.createdAt,
+            prep: idea.prep,
+            recipeKey: idea.recipeKey,
+            recipeName: MealText.trimmed(idea.recipeName) ?? ""
         )
     }
 }
@@ -186,6 +200,25 @@ struct MealIdeaDraft: Equatable {
     var variantsText = ""
     var link = ""
     var notes = ""
+    var prep: [PrepStep] = []
+    var recipeKey = ""
+    var recipeName = ""
+
+    /// Links it to a saved recipe and takes copies of its steps. The idea's
+    /// own stay: they're about how this household makes it.
+    ///
+    /// - Parameter key: `RecipeCatalogueProviding.linkKey`.
+    mutating func link(to recipe: RecipeCatalogueItem, key: String) {
+        recipeKey = key
+        recipeName = recipe.name
+        prep = prep.adding(recipe.prep)
+        if MealText.trimmed(title) == nil { title = recipe.name }
+    }
+
+    /// Its steps stay, which are the idea's now.
+    mutating func unlink() { (recipeKey, recipeName) = ("", "") }
+
+    var isLinked: Bool { !recipeKey.isEmpty || !recipeName.isEmpty }
 
     var variants: [String] {
         var seen: Set<String> = []
@@ -205,7 +238,10 @@ extension MealIdeaDraft {
             group: idea.group,
             variantsText: idea.variants.joined(separator: "\n"),
             link: idea.link,
-            notes: idea.notes
+            notes: idea.notes,
+            prep: idea.prep,
+            recipeKey: idea.recipeKey,
+            recipeName: idea.recipeName
         )
     }
 }

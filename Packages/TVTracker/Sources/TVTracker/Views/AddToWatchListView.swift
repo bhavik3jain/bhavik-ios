@@ -31,7 +31,7 @@ struct AddToWatchListView: View {
 
     var body: some View {
         SheetStack {
-            List {
+            ModuleList {
                 Section {
                     Picker("Kind", selection: $kind) {
                         Text("Shows").tag(WatchListMediaType.show)
@@ -89,7 +89,7 @@ struct AddToWatchListView: View {
                             }
                             Spacer()
                             Image(systemName: isOnList ? "checkmark.circle.fill" : "plus.circle")
-                                .foregroundStyle(isOnList ? TVTrackerModule.accent.color : .secondary)
+                                .foregroundStyle(isOnList ? AnyShapeStyle(.moduleAccent) : AnyShapeStyle(.secondary))
                                 .accessibilityLabel(isOnList ? "On the list" : "Add")
                         }
                     }
@@ -118,6 +118,7 @@ struct AddToWatchListView: View {
                 notice = nil
                 if !trimmedQuery.isEmpty { Task { await search() } }
             }
+            .phonePage()
             .navigationTitle("Add to \(list.displayName)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -137,13 +138,13 @@ struct AddToWatchListView: View {
         switch notice {
         case .added(let text):
             Label(text, systemImage: "checkmark.circle")
-                .foregroundStyle(TVTrackerModule.accent.color)
+                .foregroundStyle(.moduleAccent)
         case .alreadyOnList(let text):
             Label(text, systemImage: "checkmark.circle.fill")
                 .foregroundStyle(.secondary)
         case .problem(let text):
             Label(text, systemImage: "exclamationmark.triangle")
-                .foregroundStyle(.orange)
+                .foregroundStyle(.moduleWarning)
         }
     }
 

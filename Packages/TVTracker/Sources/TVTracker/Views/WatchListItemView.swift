@@ -33,7 +33,7 @@ struct WatchListItemView: View {
     }
 
     private var form: some View {
-        Form {
+        ModuleForm {
             Section {
                 HStack(alignment: .top, spacing: 14) {
                     PosterView(path: item.posterPath, width: 80)
@@ -89,7 +89,7 @@ struct WatchListItemView: View {
             Section {
                 if inLibrary {
                     Label("In your library", systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(TVTrackerModule.accent.color)
+                        .foregroundStyle(.moduleAccent)
                 } else {
                     Button {
                         addToLibrary()
@@ -121,6 +121,7 @@ struct WatchListItemView: View {
             }
         }
         .readableWidthInSidebar()
+        .phonePage()
         .navigationTitle(item.title)
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $editingNote) {

@@ -49,7 +49,8 @@ public enum FinanceFormat {
 /// Reads money typed by hand. Text-backed rather than
 /// `TextField(value:format:)`, which only writes its binding on commit — and
 /// a decimal pad has no Return key, so tapping Save straight after typing
-/// would save the old figure (the same bug Points hit with an opening balance).
+/// would save the old figure (the same bug the old Points tracker hit
+/// with an opening balance).
 public enum FinanceInput {
     /// "$1,234.56", "1234.56", "-20" and "(20)" all read; nil for nothing
     /// numeric at all.

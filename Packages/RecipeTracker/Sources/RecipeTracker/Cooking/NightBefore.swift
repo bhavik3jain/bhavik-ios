@@ -1,3 +1,4 @@
+import Core
 import Foundation
 import Observation
 
@@ -13,9 +14,17 @@ public struct NightBeforeReminder: Codable, Equatable, Identifiable, Sendable {
     public let day: Int
     public var words: String
 
+    /// What Meals knows the recipe by. Nil in one set before there was one.
+    public var recipeKey: String?
+
     public var id: String { recipeURI }
 
-    public init(recipeURI: String, recipeName: String, cookingOn date: Date, words: String, calendar: Calendar = .current) {
+    /// What Meals reads, to leave out a step this already reminds them of.
+    var cover: PrepCover {
+        PrepCover(recipeKey: recipeKey ?? "", recipeName: recipeName, year: year, month: month, day: day, words: words)
+    }
+
+    public init(recipeURI: String, recipeName: String, cookingOn date: Date, words: String, recipeKey: String? = nil, calendar: Calendar = .current) {
         let parts = calendar.dateComponents([.year, .month, .day], from: date)
         self.recipeURI = recipeURI
         self.recipeName = recipeName
@@ -23,6 +32,7 @@ public struct NightBeforeReminder: Codable, Equatable, Identifiable, Sendable {
         self.month = parts.month ?? 0
         self.day = parts.day ?? 0
         self.words = words
+        self.recipeKey = recipeKey
     }
 
     public func cookingDay(calendar: Calendar = .current) -> Date? {
@@ -99,6 +109,11 @@ public final class NightBeforeStore {
 
     public func reminder(forRecipe uri: String, asOf now: Date = .now) -> NightBeforeReminder? {
         reminders.first { $0.recipeURI == uri && $0.isUpcoming(asOf: now) }
+    }
+
+    /// What Meals needn't remind of as well.
+    func covers(asOf now: Date = .now) -> [PrepCover] {
+        reminders.filter { $0.isUpcoming(asOf: now) }.map(\.cover)
     }
 
     /// Whether another can be set. Changing a recipe's own always can.

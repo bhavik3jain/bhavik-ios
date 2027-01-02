@@ -49,7 +49,7 @@ struct SeasonEditorView: View {
     var body: some View {
         let problem = draft.problem(takenYears: takenYears)
         SheetStack {
-            Form {
+            ModuleForm {
                 Section {
                     Stepper("Year: \(String(draft.year))", value: $draft.year, in: SeasonDraft.years)
                     Stepper("Weeks: \(draft.weekCount)", value: $draft.weekCount, in: max(lastWeekWon, 1)...max(lastWeekWon, SeasonDraft.weekCounts.upperBound))
@@ -120,7 +120,7 @@ struct SeasonEditorView: View {
             // A swipe down would throw away what was typed without a word.
             .interactiveDismissDisabled(draft != original)
         }
-        .tint(FantasyTrackerModule.accent.color)
+        .moduleTint()
     }
 
     private func amountField(_ title: String, _ text: Binding<String>, prompt: String) -> some View {
@@ -164,7 +164,7 @@ struct SeasonEditorView: View {
                         withAnimation { draft.remove(member.id) }
                     } label: {
                         Image(systemName: "minus.circle.fill")
-                            .foregroundStyle(winners.contains(member.id) ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.red))
+                            .foregroundStyle(winners.contains(member.id) ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.moduleBad))
                     }
                     .buttonStyle(.borderless)
                     .disabled(winners.contains(member.id))
@@ -187,6 +187,7 @@ struct SeasonEditorView: View {
                 Text("Members")
                 Spacer()
                 Text("\(draft.members.count)")
+                    .headerDetail()
                     .monospacedDigit()
             }
         } footer: {

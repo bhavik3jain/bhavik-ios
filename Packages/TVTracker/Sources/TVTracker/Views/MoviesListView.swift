@@ -14,19 +14,23 @@ struct MoviesListView: View {
     var body: some View {
         NavigationStack {
             Group {
-                if movies.isEmpty {
+                if movies.isEmpty, layout == .tabs {
+                    CardPage {
+                        EmptyStateCard("No movies yet", message: "Keep a watchlist and tick films off as you see them.", button: "Add a movie") { showingAddMovie = true }
+                    }
+                } else if movies.isEmpty {
                     ContentUnavailableView {
                         Label("No movies yet", systemImage: "film")
                     } description: {
                         Text("Keep a watchlist and tick films off as you see them.")
                     } actions: {
                         Button("Add Movie") { showingAddMovie = true }
-                            .primaryActionStyle(tint: TVTrackerModule.accent.color)
+                            .modulePrimaryAction()
                     }
                 } else if layout == .sidebar {
                     MacMoviesGrid(watchlist: watchlist, watched: watched) { modelContext.delete($0) }
                 } else {
-                    List {
+                    ModuleList {
                         if !watchlist.isEmpty {
                             Section("Watchlist") {
                                 ForEach(watchlist) { movie in
@@ -44,12 +48,14 @@ struct MoviesListView: View {
                             }
                         }
                     }
+                    .phonePage()
                 }
             }
             .navigationTitle("Movies")
+            .moduleScreen()
             .toolbar {
                 TVSettingsToolbarLink(layout: layout)
-                ToolbarItem(placement: .primaryAction) {
+                BarItem {
                     Button {
                         showingAddMovie = true
                     } label: {
@@ -83,12 +89,11 @@ private struct MovieRow: View {
     @Bindable var movie: Movie
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 14) {
             Button {
                 movie.setWatched(!movie.isWatched)
             } label: {
-                Image(systemName: movie.isWatched ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(movie.isWatched ? TVTrackerModule.accent.color : .secondary)
+                TickImage(isOn: movie.isWatched)
             }
             // Borderless, or the whole row's tap goes to this button and the
             // link never opens.
@@ -96,30 +101,25 @@ private struct MovieRow: View {
             .accessibilityLabel(movie.isWatched ? "Mark \(movie.title) unwatched" : "Mark \(movie.title) watched")
 
             PosterView(path: movie.posterPath, width: 40)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(movie.title)
-                    .foregroundStyle(.primary)
-                    .font(.subheadline)
-                    .fontWeight(.medium)
-
-                HStack(spacing: 6) {
-                    if let releaseDate = movie.releaseDate {
-                        Text(releaseDate, format: .dateTime.year())
-                    }
-                    if let runtime = movie.formattedRuntime {
-                        Text("· \(runtime)")
-                    }
-                    if !movie.hasReleased() {
-                        Text("· Unreleased")
-                            .foregroundStyle(TVTrackerModule.accent.color)
-                    }
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            }
-
-            Spacer()
+            RowText(movie.title, detail: detail)
         }
+    }
+
+    private var detail: String {
+        [movie.releaseDate?.formatted(.dateTime.year()), movie.formattedRuntime, movie.hasReleased() ? nil : "Unreleased"]
+            .compactMap(\.self).joined(separator: " · ")
+    }
+}
+
+/// A phone row's ring to tick, with room around it for a thumb.
+struct TickImage: View {
+    let isOn: Bool
+
+    var body: some View {
+        Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
+            .font(.title2)
+            .foregroundStyle(isOn ? Look.blue : Look.ring)
+            .frame(minWidth: 32, minHeight: 44)
+            .contentShape(.rect.inset(by: -6))
     }
 }

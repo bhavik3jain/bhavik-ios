@@ -9,8 +9,7 @@ import Foundation
 /// and from then on new to-dos go into the shared one so both people see
 /// them. Everything already in the private list stays put and is still
 /// listed — the screens show every list's to-dos together — it just isn't
-/// shared unless that one is shared too. The same arrangement as Points'
-/// `HouseholdResolver`.
+/// shared unless that one is shared too.
 public enum TodoListResolver {
     /// Preference order: an editable list shared with this device, then
     /// this device's own oldest, then a new one in the private store.
@@ -35,7 +34,7 @@ public enum TodoListResolver {
     /// partner shared with it. Share with Partner goes through this, not
     /// `forWriting`: once a partner's share is accepted, `forWriting` hands
     /// back *their* list, and the button would open their share as a mere
-    /// participant (what Points' Share did at first).
+    /// participant (what the old Points tracker's Share did at first).
     @MainActor
     public static func own(in context: NSManagedObjectContext, container: NSPersistentCloudKitContainer?) -> SharedTodoList {
         own(in: context, container: container, among: all(in: context))
@@ -61,7 +60,8 @@ public enum TodoListResolver {
 
         // `name:` must be spelled out: a bare `SharedTodoList(context:)`
         // resolves to NSManagedObject's inherited `init(context:)`, whose body
-        // isn't ours — see `HouseholdResolver.own` in Points.
+        // isn't ours: the entity is looked up by class name, and our defaults
+        // are never set.
         let list = SharedTodoList(context: context, name: SharedTodoList.defaultName)
         if let privateStore {
             context.assign(list, to: privateStore)

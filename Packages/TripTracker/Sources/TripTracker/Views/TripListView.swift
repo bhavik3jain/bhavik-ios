@@ -29,6 +29,8 @@ struct TripListView: View {
     /// The Mac grid's opened group of trip ideas; the phone's rows push theirs.
     @State private var openedLength: TripLength?
     @State private var pendingDelete: SharedTrip?
+    /// The trip the phone has pushed.
+    @State private var opened: SharedTrip?
     @State private var showingArchived = false
     @Environment(\.moduleLayout) private var layout
 
@@ -51,8 +53,9 @@ struct TripListView: View {
             }
             .refreshesFromCloud()
             .navigationTitle("Trips")
+            .moduleScreen()
             .toolbar {
-                ToolbarItem(placement: .primaryAction) {
+                BarItem {
                     Menu {
                         Button("New Trip", systemImage: "suitcase") { showingAdd = true }
                         if canAddWish(to: wishLists, in: container) {
@@ -104,10 +107,7 @@ struct TripListView: View {
                 now: now,
                 open: { onOpen?($0) },
                 canEdit: canEdit,
-                archive: { trip in
-                    trip.isArchived = true
-                    try? modelContext.saveIfNeeded()
-                },
+                archive: archive,
                 delete: { pendingDelete = $0 },
                 showArchived: { showingArchived = true },
                 openWishes: { openedLength = $0 }
@@ -115,104 +115,89 @@ struct TripListView: View {
             .navigationDestination(item: $openedLength) { TripWishListView(length: $0) }
             .navigationDestination(isPresented: $showingArchived) { ArchivedTripsView() }
         } else {
-            List {
-                if hasNoTrips {
-                    Section {
-                        NoTripsView { showingAdd = true }
-                            .frame(maxWidth: .infinity)
-                            .listRowBackground(Color.clear)
-                    }
-                }
-                if !groups.inProgress.isEmpty {
-                    Section {
-                        ForEach(groups.inProgress) { trip in
-                            row(for: trip) { InProgressTripCard(trip: trip, now: now) }
-                        }
-                    } header: {
-                        Text("In progress")
-                    } footer: {
-                        if groups.inProgress.contains(where: \.hasCoordinate) {
-                            WeatherAttributionView()
-                        }
-                    }
-                }
-                if !groups.upcoming.isEmpty {
-                    Section("Upcoming") {
-                        ForEach(groups.upcoming) { trip in
-                            row(for: trip) { UpcomingTripRow(trip: trip, now: now) }
-                        }
-                    }
-                }
-                Section {
-                    ForEach(shelf.groups) { group in
-                        NavigationLink(value: group.length) { TripWishGroupRow(group: group) }
-                    }
-                } header: {
-                    HStack {
-                        Text("Trip Ideas")
-                        Spacer()
-                        ShareTripWishesButton()
-                            .labelStyle(.iconOnly)
-                            .font(.body)
-                    }
-                } footer: {
-                    TripWishSharingNote(explains: false)
-                }
-                if !groups.finished.isEmpty {
-                    Section("Finished") {
-                        ForEach(groups.finished) { trip in
-                            row(for: trip) { FinishedTripRow(trip: trip) }
-                        }
-                    }
-                }
-                if !archived.isEmpty {
-                    Section {
-                        NavigationLink {
-                            ArchivedTripsView()
-                        } label: {
-                            LabeledContent("Archived", value: "\(archived.count)")
-                        }
-                    }
-                }
-            }
+            phone(TripsPage(groups), shelf: shelf, hasNoTrips: hasNoTrips, now: now)
             .navigationDestination(for: TripLength.self) { TripWishListView(length: $0) }
         }
     }
 
-    private func row(for trip: SharedTrip, @ViewBuilder label: () -> some View) -> some View {
-        Group {
-            if let onOpen {
-                Button {
-                    onOpen(trip)
+    private func phone(_ page: TripsPage, shelf: TripWishShelf, hasNoTrips: Bool, now: Date) -> some View {
+        CardPage {
+            if hasNoTrips {
+                EmptyStateCard("No trips yet", message: "Flights, plans and bookings in one place.", button: "Add a trip") { showingAdd = true }
+            }
+            if let lead = page.lead {
+                HomeTileView(TripTrackerModule.homeTile(for: lead, asOf: now), size: .top, name: lead.title) { _ in open(lead) }
+                    .contextMenu { menu(lead) }
+            }
+            if !page.inProgress.isEmpty {
+                CardGroup("Also under way") { ForEach(page.inProgress) { row($0, now: now) } }
+            }
+            if !page.upcoming.isEmpty {
+                CardGroup("Later") { ForEach(page.upcoming) { row($0, now: now) } }
+            }
+            CardGroup("Trip ideas", inset: 38) {
+                ForEach(shelf.groups) { group in
+                    NavigationLink(value: group.length) {
+                        TripWishGroupRow(group: group).padding(.vertical, 12).contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                }
+            } trailing: {
+                ShareTripWishesButton()
+                    .labelStyle(.iconOnly)
+                    .lookFont(18)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(.rect)
+                    .padding(.vertical, -12)
+            }
+            TripWishSharingNote(explains: false).padding(.horizontal, 4)
+            if !page.finished.isEmpty {
+                CardGroup("Been") { ForEach(page.finished) { row($0, now: now) } }
+            }
+            if !archived.isEmpty {
+                NavigationLink {
+                    ArchivedTripsView()
                 } label: {
-                    label()
-                        .contentShape(.rect)
+                    RowCard { LookRow("Archived", systemImage: "archivebox", value: "\(archived.count)") }
                 }
-                .buttonStyle(.plain)
-            } else {
-                NavigationLink(value: trip) {
-                    label()
-                }
+                .buttonStyle(.pressable)
             }
         }
-        .swipeActions(edge: .trailing) {
-            // Read-only participants get no destructive or archiving swipe at
-            // all — same reasoning as hiding the "+" menu in TripDetailView.
-            if canEdit(trip) {
-                Button(role: .destructive) {
-                    pendingDelete = trip
-                } label: {
-                    Label("Delete", systemImage: "trash")
+        .navigationDestination(item: $opened) { TripDetailView(trip: $0) }
+    }
+
+    private func open(_ trip: SharedTrip) {
+        if let onOpen { onOpen(trip) } else { opened = trip }
+    }
+
+    private func row(_ trip: SharedTrip, now: Date) -> some View {
+        Button { open(trip) } label: { TripRow(trip: trip, now: now) }
+            .buttonStyle(.plain)
+            .contextMenu { menu(trip) }
+            .swipeActions(edge: .trailing) {
+                // Read-only participants get no destructive or archiving swipe
+                // at all — same reasoning as hiding the "+" menu in
+                // TripDetailView.
+                if canEdit(trip) {
+                    Button("Delete", systemImage: "trash", role: .destructive) { pendingDelete = trip }
+                    Button("Archive", systemImage: "archivebox") { archive(trip) }.tint(Look.ring)
                 }
-                Button {
-                    trip.isArchived = true
-                    try? modelContext.saveIfNeeded()
-                } label: {
-                    Label("Archive", systemImage: "archivebox")
-                }
-                .tint(.indigo)
             }
+    }
+
+    @ViewBuilder
+    private func menu(_ trip: SharedTrip) -> some View {
+        Button("Open", systemImage: "arrow.up.forward.app") { open(trip) }
+        if canEdit(trip) {
+            Divider()
+            Button("Archive", systemImage: "archivebox") { archive(trip) }
+            Button("Delete…", systemImage: "trash", role: .destructive) { pendingDelete = trip }
         }
+    }
+
+    private func archive(_ trip: SharedTrip) {
+        trip.isArchived = true
+        try? modelContext.saveIfNeeded()
     }
 
     private func canEdit(_ trip: SharedTrip) -> Bool {
@@ -221,7 +206,7 @@ struct TripListView: View {
     }
 }
 
-/// Above the trip ideas while there isn't a trip yet, archived ones included.
+/// Above the Mac's trip ideas while there isn't a trip yet, archived ones included.
 struct NoTripsView: View {
     let add: () -> Void
 
@@ -232,166 +217,65 @@ struct NoTripsView: View {
             Text("Add a trip and plan its days, pin its places and keep its booking codes in one place.")
         } actions: {
             Button("Add Trip", action: add)
-                .primaryActionStyle(tint: TripTrackerModule.accent.color)
+                .modulePrimaryAction()
         }
     }
 }
 
 // MARK: - Rows
 
-struct InProgressTripCard: View {
-    let trip: SharedTrip
+/// One trip: where, when, what's left to arrange, and how far off it is. The
+/// year and how much was seen, once it's over.
+struct TripRow: View {
+    @ObservedObject var trip: SharedTrip
     let now: Date
 
-    @State private var weather: [DayWeather] = []
     @Environment(\.tripPersistentContainer) private var container
+    @Environment(\.dynamicTypeSize) private var typeSize
     private var sharingLabel: String? {
         guard let container else { return nil }
         return SharingStatusResolver.badgeStatus(for: trip, in: container).tripBadgeLabel
     }
 
     var body: some View {
-        let dates = trip.dates
-        let plan = DayPlan(trip: trip, dayIndex: dates.offset(of: now))
-        let today = TripForecast.byDay(weather, dates: dates, asOf: now)[safe: dates.offset(of: now)] ?? nil
-
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: 12) {
-                RoundedRectangle(cornerRadius: 2)
-                    .fill(TripTrackerModule.accent.color)
-                    .frame(width: 4)
-
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) {
-                        Text(trip.title)
-                            .font(.headline)
-                        if let sharingLabel {
-                            Label(sharingLabel, systemImage: "person.2.fill")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                                .labelStyle(.titleAndIcon)
-                        }
-                    }
-                    HStack(spacing: 6) {
-                        Text(subtitle(dates))
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                        Spacer(minLength: 4)
-                        if let today {
-                            Image(systemName: today.symbolName)
-                                .symbolRenderingMode(.multicolor)
-                                .font(.footnote)
-                            Text(WeatherFormat.temperature(today.highCelsius))
-                                .font(.subheadline)
-                                .fontWeight(.semibold)
-                                .monospacedDigit()
-                        }
-                    }
-
-                    ProgressView(value: dates.progress(asOf: now))
-                        .tint(TripTrackerModule.accent.color)
-                        .padding(.top, 8)
-
-                    HStack(spacing: 0) {
-                        Text(TripOverview.dayOfTrip(dates, asOf: now) ?? "")
-                            .fontWeight(.semibold)
-                            .foregroundStyle(TripTrackerModule.accent.color)
-                        if plan.itemCount > 0 {
-                            Text(" · \(plan.doneCount) of \(plan.itemCount) done today")
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .font(.caption)
-                    .padding(.top, 4)
-                }
-            }
-            .fixedSize(horizontal: false, vertical: true)
-
-            if let next = plan.upNext(asOf: now) {
-                Divider()
-                    .padding(.leading, 16)
-                    .padding(.vertical, 10)
-                HStack(spacing: 10) {
-                    Text("UP NEXT")
-                        .font(.caption2)
-                        .fontWeight(.bold)
-                        .foregroundStyle(TripTrackerModule.accent.color)
-                    if let start = plan.start(of: next) {
-                        Text(ItineraryFormat.time(start))
-                            .monospacedDigit()
-                    }
-                    Text(next.title)
-                        .lineLimit(1)
-                }
-                .font(.subheadline)
-                .padding(.leading, 16)
-            }
-        }
-        .padding(.vertical, 6)
-        .loadsWeather(for: trip, into: $weather)
-    }
-
-    private func subtitle(_ dates: TripDates) -> String {
-        [trip.destination, ItineraryFormat.dateRange(dates)].filter { !$0.isEmpty }.joined(separator: " · ")
-    }
-}
-
-struct UpcomingTripRow: View {
-    let trip: SharedTrip
-    let now: Date
-
-    @Environment(\.tripPersistentContainer) private var container
-    private var sharingLabel: String? {
-        guard let container else { return nil }
-        return SharingStatusResolver.badgeStatus(for: trip, in: container).tripBadgeLabel
-    }
-
-    var body: some View {
-        let dates = trip.dates
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(trip.title)
-                        .fontWeight(.semibold)
+        // A trip deleted from under its row still draws once more.
+        if !trip.isGone {
+            let layout = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                : AnyLayout(HStackLayout(spacing: 12))
+            layout {
+                VStack(alignment: .leading, spacing: 2) {
+                    RowText(trip.title, detail: detail)
+                    TripToArrangeLabel(trip: trip, now: now)
+                        .lookFont(14, relativeTo: .subheadline)
+                        .foregroundStyle(Look.secondary)
                     if let sharingLabel {
                         Label(sharingLabel, systemImage: "person.2.fill")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .labelStyle(.titleAndIcon)
+                            .lookFont(13, relativeTo: .footnote)
+                            .foregroundStyle(Look.secondary)
                     }
                 }
-                Text([trip.destination, ItineraryFormat.dateRange(dates), counted(dates.dayCount, "day")]
-                    .filter { !$0.isEmpty }
-                    .joined(separator: " · "))
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                TripToArrangeLabel(trip: trip, now: now)
-                    .font(.caption)
-                    .foregroundStyle(TripTrackerModule.accent.color)
-                if trip.hasCoordinate, let from = TripForecast.availableFrom(for: dates, asOf: now) {
-                    Text("Forecast from \(from.formatted(.dateTime.day().month(.abbreviated)))")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            Spacer(minLength: 8)
-            VStack(alignment: .trailing, spacing: 1) {
-                let days = dates.daysUntilStart(asOf: now)
-                Text(days == 1 ? "starts" : "starts in")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                Text(days == 1 ? "tomorrow" : counted(days, "day"))
-                    .font(.subheadline)
-                    .fontWeight(.semibold)
+                Text(TripsPage.value(trip, asOf: now))
+                    .lookFont(17, .semibold, tracking: -0.2)
                     .monospacedDigit()
-                    .foregroundStyle(TripTrackerModule.accent.color)
+                    .foregroundStyle(Look.ink)
+                    .layoutPriority(1)
             }
+            .padding(.vertical, 12)
+            .frame(minHeight: 66)
+            .contentShape(.rect)
+            .accessibilityElement(children: .combine)
         }
-        .padding(.vertical, 2)
+    }
+
+    private var detail: String {
+        var parts = [trip.destination, ItineraryFormat.dateRange(trip.dates)]
+        if trip.dates.phase(asOf: now) == .finished, !trip.places.isEmpty { parts[1] = counted(trip.places.count, "place") }
+        return parts.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 }
 
-struct FinishedTripRow: View {
+struct ArchivedTripRow: View {
     let trip: SharedTrip
 
     @Environment(\.tripPersistentContainer) private var container
@@ -440,10 +324,10 @@ struct ArchivedTripsView: View {
     private var trips: FetchedResults<SharedTrip>
 
     var body: some View {
-        List {
+        ModuleList {
             ForEach(trips) { trip in
                 NavigationLink(value: trip) {
-                    FinishedTripRow(trip: trip)
+                    ArchivedTripRow(trip: trip)
                 }
                 .swipeActions(edge: .leading) {
                     if canEdit(trip) {
@@ -453,7 +337,7 @@ struct ArchivedTripsView: View {
                         } label: {
                             Label("Unarchive", systemImage: "tray.and.arrow.up")
                         }
-                        .tint(TripTrackerModule.accent.color)
+                        .moduleTint()
                     }
                 }
             }
@@ -469,6 +353,7 @@ struct ArchivedTripsView: View {
                 ContentUnavailableView("Nothing archived", systemImage: "archivebox")
             }
         }
+        .phonePage()
         .navigationTitle("Archived")
     }
 

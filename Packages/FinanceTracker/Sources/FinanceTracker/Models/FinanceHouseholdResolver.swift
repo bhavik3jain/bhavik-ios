@@ -4,15 +4,11 @@ import Foundation
 
 /// Which household Finance shows, and which new things go into.
 ///
-/// Named apart from Points' `HouseholdResolver` because the app shell imports
-/// both modules, and two public types of one name would make either
-/// ambiguous there.
-///
 /// Normally there's exactly one: this person's own, created (with the default
 /// owners) the first time anything is added. Accepting a partner's share adds
 /// theirs alongside it, and from then on that's the one shown and typed into,
-/// so both people are looking at the same balance sheet. Unlike Points,
-/// households aren't merged on screen — two net worths added together would be
+/// so both people are looking at the same balance sheet. Unlike a cookbook's
+/// recipes, households aren't merged on screen — two net worths added together would be
 /// counting the same money twice. Instead, accepting an editable share offers
 /// to merge this person's own household into it for real (`mergeOffer`).
 public enum FinanceHouseholdResolver {
@@ -144,7 +140,7 @@ public enum FinanceHouseholdResolver {
         // are left unset, and the entity is looked up by class name, logging
         // "Failed to find a unique match for an NSEntityDescription" once a
         // second copy of FinanceModel is loaded (the tests, the schema run).
-        // Points hit exactly this.
+        // the old Points tracker hit exactly this.
         let household = SharedFinanceHousehold(context: context, name: "Household")
         if let privateStore {
             context.assign(household, to: privateStore)
@@ -176,6 +172,7 @@ public struct FinanceMergeOffer: Equatable {
             ((own.months ?? []).count, "month"),
             ((own.metalItems ?? []).count, "metal item"),
             ((own.transactions ?? []).count, "transaction"),
+            ((own.pointsAccounts ?? []).count, "points account"),
         ]
         let parts = counts.filter { $0.0 > 0 }.map { counted($0.0, $0.1) }
         let list = ListFormatter.localizedString(byJoining: parts)

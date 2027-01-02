@@ -31,8 +31,7 @@ struct ExploreHomePeek: View {
                         PeekRow(
                             summary.name,
                             detail: summary.peekDetail,
-                            value: counted(summary.placeCount, "place"),
-                            tint: ExploreTrackerModule.accent.color
+                            value: counted(summary.placeCount, "place")
                         )
                     }
                     if summaries.count > 4 {

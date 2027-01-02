@@ -5,6 +5,7 @@ import SwiftUI
 /// The latest season, or whichever year is picked from the menu.
 struct SeasonScreen: View {
     @Environment(\.fantasyPersistentContainer) private var container
+    @Environment(\.moduleLayout) private var layout
 
     private var fetch = FantasyFetch()
     /// The season picked; nil follows the latest.
@@ -24,7 +25,7 @@ struct SeasonScreen: View {
                     .id(season.objectID)
                     .toolbar {
                         if seasons.count > 1 {
-                            ToolbarItem(placement: .primaryAction) { yearMenu(seasons, current: season) }
+                            BarItem { yearMenu(seasons, current: season) }
                         }
                     }
                 } else {
@@ -32,6 +33,7 @@ struct SeasonScreen: View {
                 }
             }
             .refreshesFromCloud()
+            .moduleScreen()
         }
         .sheet(isPresented: $isAdding) {
             SeasonEditorView(season: nil, last: seasons.first.map(SeasonLedger.init)) { picked = $0.objectID }
@@ -68,25 +70,21 @@ struct SeasonScreen: View {
     }
 
     private func empty(canAdd: Bool) -> some View {
-        ContentUnavailableView {
-            Label("No seasons", systemImage: "football")
-        } description: {
-            Text("Keep track of who's in, who won each week and who's been paid.")
-        } actions: {
+        ModuleEmpty("No seasons", systemImage: "football", message: "Keep track of who's in, who won each week and who's been paid.") {
             if canAdd {
                 Button("New Season") { isAdding = true }
-                    .primaryActionStyle(tint: FantasyTrackerModule.accent.color)
+                    .modulePrimaryAction()
                 Button("Import from Notes") { isImporting = true }
             }
         }
         .scrollsForRefresh()
         .navigationTitle("Fantasy")
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
+            BarItem {
                 Menu {
                     ShareLeagueButton()
                 } label: {
-                    Label("More", systemImage: "ellipsis.circle")
+                    Label("More", systemImage: layout.moreSymbol)
                 }
             }
         }

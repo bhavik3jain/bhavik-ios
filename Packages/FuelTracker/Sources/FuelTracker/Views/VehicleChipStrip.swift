@@ -58,12 +58,14 @@ struct VehicleChipStrip: View {
             }
             .font(.subheadline)
             .foregroundStyle(isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 9)
             .background(
-                isSelected ? AnyShapeStyle(FuelTrackerModule.accent.color) : AnyShapeStyle(.fill.tertiary),
+                isSelected ? AnyShapeStyle(Look.chosen) : AnyShapeStyle(Look.card),
                 in: Capsule()
             )
+            .frame(minHeight: 44)
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
         // Every fact in the preview is also on the chip or in the menu: on a Mac
@@ -170,19 +172,25 @@ private struct VehicleSwitcher: ViewModifier {
                 content
             }
         } else {
-            VStack(spacing: 0) {
-                VehicleChipStrip(summaries: summaries, selectedID: selectedID, perform: perform)
+            content.safeAreaInset(edge: .top, spacing: 0) {
+                VStack(spacing: 0) {
+                    VehicleChipStrip(summaries: summaries, selectedID: selectedID, perform: perform)
 
-                if let badge {
-                    Label(badge, systemImage: "person.2.fill")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal)
-                        .padding(.bottom, 4)
+                    if let badge {
+                        Label(badge, systemImage: "person.2.fill")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal)
+                            .padding(.bottom, 4)
+                    }
                 }
-
-                content
+                .frame(maxWidth: .infinity)
+                .background(Look.page)
             }
+            // The bar took the strip, which scrolls sideways, for the screen's
+            // own scroll view, and drew itself lighter than the page.
+            .hidesNavigationBarBackground()
+            .lookPage()
         }
     }
 }

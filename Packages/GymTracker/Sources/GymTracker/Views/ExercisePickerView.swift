@@ -16,7 +16,7 @@ struct ExercisePickerView: View {
 
     var body: some View {
         SheetStack {
-            List {
+            ModuleList {
                 Button {
                     showingNewExercise = true
                 } label: {
@@ -46,6 +46,7 @@ struct ExercisePickerView: View {
                     }
                 }
             }
+            .phonePage()
             .searchable(text: $searchText, prompt: "Search exercises")
             .navigationTitle("Add Exercise")
             .navigationBarTitleDisplayMode(.inline)

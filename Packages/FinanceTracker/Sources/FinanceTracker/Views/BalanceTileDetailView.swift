@@ -9,10 +9,10 @@ import SwiftUI
 struct BalanceTileDetailView: View {
     let detail: BalanceTileDetail
 
-    private var accent: Color { FinanceTrackerModule.accent.color }
+    @Environment(\.moduleLayout) private var layout
 
     var body: some View {
-        List {
+        ModuleList {
             Section {
                 header
                     .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
@@ -44,10 +44,11 @@ struct BalanceTileDetailView: View {
                         row(line)
                     }
                 } header: {
-                    HStack {
+                    AcrossRow {
                         Text(group.title)
                         Spacer()
                         Text(FinanceFormat.money(group.total))
+                            .headerDetail()
                             .monospacedDigit()
                     }
                 }
@@ -63,20 +64,25 @@ struct BalanceTileDetailView: View {
             }
         }
         .navigationTitle(detail.tile.title)
+        .navigationBarTitleDisplayMode(.inline)
         .moduleSubtitle(detail.month.title)
         .readableWidthInSidebar()
     }
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label("\(detail.tile.title) · \(detail.month.title)", systemImage: detail.tile.symbolName)
+            Group {
+                // The phone's title says which it is.
+                if layout == .sidebar {
+                    Label("\(detail.tile.title) · \(detail.month.title)", systemImage: detail.tile.symbolName)
+                } else {
+                    Text(detail.month.title)
+                }
+            }
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             Text(FinanceFormat.money(detail.total))
-                .font(.system(size: 34, weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
+                .financeFigure()
             HStack(spacing: 4) {
                 if let change = detail.change {
                     DeltaText(delta: change, upIsGood: detail.tile.isAsset)
@@ -96,7 +102,7 @@ struct BalanceTileDetailView: View {
                         x: .value("Month", point.period.start, unit: .month),
                         y: .value(detail.tile.title, point.value)
                     )
-                    .foregroundStyle(point.period == detail.month.period ? accent : accent.opacity(0.35))
+                    .foregroundStyle(point.period == detail.month.period ? layout.accent : layout.accent.opacity(0.35))
                     .cornerRadius(3)
                 }
                 .chartYAxis {
@@ -119,7 +125,7 @@ struct BalanceTileDetailView: View {
     }
 
     private func row(_ line: BalanceTileDetail.Line) -> some View {
-        HStack(alignment: .firstTextBaseline) {
+        AcrossRow(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(line.title)
                 if let subtitle = line.subtitle, !subtitle.isEmpty {
@@ -135,7 +141,7 @@ struct BalanceTileDetailView: View {
                 Group {
                     if let gain = line.gain {
                         Text("\(FinanceFormat.signedMoney(gain)) gain")
-                            .foregroundStyle(gain >= 0 ? Color.green : Color.red)
+                            .foregroundStyle(gain >= 0 ? .moduleGood : .moduleBad)
                     // A metal's month-on-month change is only the price moving,
                     // and beside another item's gain it read as one.
                     } else if detail.tile != .metals, let change = line.change, change.rounded() != 0 {

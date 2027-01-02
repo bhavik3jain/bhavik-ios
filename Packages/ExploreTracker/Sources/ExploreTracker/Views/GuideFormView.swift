@@ -20,7 +20,7 @@ struct GuideFormView: View {
 
     var body: some View {
         SheetStack {
-            Form {
+            ModuleForm {
                 Section {
                     TextField("Name", text: $name)
                         .textInputAutocapitalization(.words)
@@ -31,6 +31,7 @@ struct GuideFormView: View {
                     Text("Add places to the guide and its map and weather follow them.")
                 }
             }
+            .phonePage()
             .navigationTitle(guide == nil ? "New Guide" : "Edit Guide")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

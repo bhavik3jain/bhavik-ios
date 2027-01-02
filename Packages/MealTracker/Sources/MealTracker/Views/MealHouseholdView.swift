@@ -57,7 +57,7 @@ struct MealHouseholdView: View {
         SheetStack {
             // A form, since a list in a Mac sheet sets its footers in bold
             // between rules, like more rows.
-            Form {
+            ModuleForm {
                 if let setup = setup(shelf, title: title, members: members) { setupSection(setup) }
                 nameSection(shelf, title: title)
                 peopleSections(shelf)
@@ -76,7 +76,7 @@ struct MealHouseholdView: View {
                     Button("Done") { dismiss() }
                 }
                 if shelf.canAdd, shelf.choosable.count > 1 {
-                    ToolbarItem(placement: .primaryAction) { EditButton() }
+                    BarItem { EditButton() }
                 }
             }
             .textPrompt(
@@ -127,7 +127,7 @@ struct MealHouseholdView: View {
         } message: {
             Text(failure ?? "")
         }
-        .tint(MealTrackerModule.accent.color)
+        .moduleTint()
     }
 
     // MARK: - Setting it up
@@ -150,7 +150,7 @@ struct MealHouseholdView: View {
                         .foregroundStyle(step.isDone ? .secondary : .primary)
                 } icon: {
                     Image(systemName: step.isDone ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(MealTrackerModule.accent.color)
+                        .foregroundStyle(.moduleAccent)
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(step.title)

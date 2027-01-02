@@ -142,6 +142,8 @@ enum ShareAcceptMessage: Sendable, Equatable {
     case ownShare(tracker: String)
     case madeByOlderVersion
     case noStore(tracker: String)
+    /// For a tracker that isn't in the app any more.
+    case retired(tracker: String, nowIn: String)
     case failed(ShareAcceptFailure.Reason, tracker: String)
     case downloading(tracker: String)
     case added(tracker: String)
@@ -156,7 +158,7 @@ enum ShareAcceptMessage: Sendable, Equatable {
     var title: String {
         switch self {
         case .ownShare: "This Is Your Own Share"
-        case .madeByOlderVersion, .noStore, .failed: "Couldn't Open This Share"
+        case .madeByOlderVersion, .noStore, .retired, .failed: "Couldn't Open This Share"
         case .downloading: "Invitation Accepted"
         case .added: "Share Added"
         case .notArrived: "Not Here Yet"
@@ -173,6 +175,8 @@ enum ShareAcceptMessage: Sendable, Equatable {
             "This share was made by an older version of the app. Ask the person who shared it to open Share on it once more, then tap the link again."
         case .noStore(let tracker):
             "Shared storage for \(tracker) isn't available. Close Multitrack completely, open it again, then tap the link once more."
+        case .retired(let tracker, let nowIn):
+            "\(tracker) is now part of \(nowIn), so this link doesn't open anything any more. Ask the person who sent it to share \(nowIn) with you instead."
         case .failed(.offline, _):
             "iCloud couldn't be reached. Check your connection, then tap the link again."
         case .failed(.noAccount, _):

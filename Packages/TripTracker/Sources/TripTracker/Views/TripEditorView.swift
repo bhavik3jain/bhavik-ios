@@ -53,7 +53,7 @@ struct TripEditorView: View {
 
     var body: some View {
         SheetStack {
-            Form {
+            ModuleForm {
                 Section {
                     TextField("Trip name", text: $draft.title)
                         .textInputAutocapitalization(.words)
@@ -126,6 +126,7 @@ struct TripEditorView: View {
                         .lineLimit(3...8)
                 }
             }
+            .phonePage()
             .navigationTitle(trip == nil ? "New Trip" : "Edit Trip")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

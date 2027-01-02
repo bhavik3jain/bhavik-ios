@@ -167,6 +167,7 @@ extension FinanceReportHTML {
             body += trend
             body += accounts
             body += metals
+            body += points
             body += spending
             body += cards
             body += fixing

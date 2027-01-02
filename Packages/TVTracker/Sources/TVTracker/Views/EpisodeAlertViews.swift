@@ -134,7 +134,7 @@ struct EpisodeAlertShowsView: View {
     @Query(filter: #Predicate<Show> { $0.statusRaw == "watching" }, sort: \Show.name) private var watching: [Show]
 
     var body: some View {
-        Form {
+        ModuleForm {
             Section {
                 if watching.isEmpty {
                     Text("No shows being watched.")
@@ -150,6 +150,7 @@ struct EpisodeAlertShowsView: View {
                 Text("Only shows you're watching send alerts. The bell on a show's screen does the same.")
             }
         }
+        .phonePage()
         .navigationTitle("Shows")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -170,7 +171,7 @@ private struct EpisodeAlertBell: ViewModifier {
     func body(content: Content) -> some View {
         content.toolbar {
             if store.preferences.isEnabled {
-                ToolbarItem(placement: .primaryAction) {
+                BarItem {
                     let isMuted = store.preferences.isMuted(tmdbID: show.tmdbID, name: show.name)
                     Button {
                         store.setMuted(!isMuted, tmdbID: show.tmdbID, name: show.name)
@@ -207,11 +208,11 @@ struct EpisodeAlertOfferCard: View {
                         }
                     }
                 }
-                .buttonStyle(.borderedProminent)
+                .moduleProminentAction()
                 // Bordered, both: in a list row a plain button turns the
                 // whole row into one tap target.
                 Button("Not Now") { store.dismissOffer() }
-                    .buttonStyle(.bordered)
+                    .moduleSecondaryAction()
             }
         }
         .padding(.vertical, 4)

@@ -42,14 +42,26 @@ struct MacMonthEntryView: View {
             let accounts = MonthEntryView.accounts(in: category, of: month, snapshot: snapshot)
             return accounts.isEmpty ? nil : (category, AccountGrouping.byOwner(accounts))
         }
+        let pointsAccounts = FinancePointsGrouping.byOwner(MonthRollover.pointsAccounts(in: month)).flatMap(\.accounts)
         // The order Return walks the fields in: the order they're shown.
-        let order = sections.flatMap { $0.1.flatMap(\.accounts) }
+        let order = sections.flatMap { $0.1.flatMap(\.accounts) }.map(\.objectID) + pointsAccounts.map(\.objectID)
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 header(snapshot: snapshot, isEditable: isEditable)
 
                 ForEach(sections, id: \.0) { category, groups in
                     categoryCard(category, groups: groups, order: order, isEditable: isEditable)
+                }
+
+                if !pointsAccounts.isEmpty {
+                    MacPointsEntryCard(
+                        month: month,
+                        accounts: pointsAccounts,
+                        isEditable: isEditable,
+                        focus: $focus,
+                        advance: { focus = next(after: $0, in: order) },
+                        save: save
+                    )
                 }
 
                 cardsCard(snapshot)
@@ -59,7 +71,7 @@ struct MacMonthEntryView: View {
             .frame(maxWidth: .infinity)
         }
         .navigationTitle(month.title)
-        .moduleSubtitle(month.isClosed ? "Closed" : MonthRollover.progress(of: month, live: snapshot.live).label)
+        .moduleSubtitle(month.isClosed ? "Closed" : snapshot.checklist(of: month).label)
         .toolbar {
             if isEditable {
                 ToolbarItem(placement: .primaryAction) {
@@ -71,7 +83,8 @@ struct MacMonthEntryView: View {
                         .help("Reopen \(month.monthName)")
                     } else {
                         Button("Close Month", systemImage: "checkmark.seal") { close() }
-                            .help("Mark \(month.monthName) done. Figures can still be changed afterwards.")
+                            .disabled(!MonthRollover.missingPoints(in: month).isEmpty)
+                            .help(MonthRollover.missingPointsText(in: month) ?? "Mark \(month.monthName) done. Figures can still be changed afterwards.")
                     }
                 }
             }
@@ -93,30 +106,31 @@ struct MacMonthEntryView: View {
             // The first field still to fill in, so typing can start at once.
             guard !focusedOnOpen, isEditable, !month.isClosed else { return }
             focusedOnOpen = true
-            focus = order.first { month.balance(for: $0)?.edited != true }?.objectID
+            focus = sections.flatMap { $0.1.flatMap(\.accounts) }.first { month.balance(for: $0)?.edited != true }?.objectID
+                ?? MonthRollover.missingPoints(in: month).first?.objectID
         }
     }
 
     // MARK: - Header
 
     private func header(snapshot: FinanceSnapshot, isEditable: Bool) -> some View {
-        let progress = MonthRollover.progress(of: month, live: snapshot.live)
+        let checklist = snapshot.checklist(of: month)
         let carryable = MonthRollover.unfilledWithPrevious(in: month).count
         let feed = MetalPriceFeed.shared
         let prices = feed.prices(for: month)
         let isLive = feed.isLive(month)
         return HStack(alignment: .center, spacing: 18) {
             if !month.isClosed {
-                Gauge(value: progress.fraction) {
+                Gauge(value: checklist.fraction) {
                     EmptyView()
                 } currentValueLabel: {
-                    Text("\(progress.updated)")
+                    Text("\(checklist.updated)")
                         .font(.caption.weight(.semibold))
                         .monospacedDigit()
                 }
                 .gaugeStyle(.accessoryCircularCapacity)
                 .tint(accent)
-                .help(progress.label)
+                .help(checklist.label)
             } else {
                 Image(systemName: "checkmark.seal.fill")
                     .font(.largeTitle)
@@ -126,7 +140,7 @@ struct MacMonthEntryView: View {
             VStack(alignment: .leading, spacing: 4) {
                 // Until every balance is in, the total is only what's been
                 // typed so far — see `FinanceHome.reportedMonth`.
-                Text(progress.isComplete || month.isClosed ? "Net worth" : "Net worth so far")
+                Text(checklist.balances.isComplete || month.isClosed ? "Net worth" : "Net worth so far")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Text(FinanceFormat.money(snapshot.summary(for: month).netWorth))
@@ -165,7 +179,7 @@ struct MacMonthEntryView: View {
     private func categoryCard(
         _ category: AccountCategory,
         groups: [AccountGroup],
-        order: [SharedFinanceAccount],
+        order: [NSManagedObjectID],
         isEditable: Bool
     ) -> some View {
         let previous = month.previousMonth
@@ -229,7 +243,7 @@ struct MacMonthEntryView: View {
     private func row(
         _ account: SharedFinanceAccount,
         previous: SharedFinanceMonth?,
-        order: [SharedFinanceAccount],
+        order: [NSManagedObjectID],
         isEditable: Bool
     ) -> some View {
         let balance = month.balance(for: account)
@@ -265,7 +279,7 @@ struct MacMonthEntryView: View {
                     )
                     .textFieldStyle(.roundedBorder)
                     .focused($focus, equals: account.objectID)
-                    .onSubmit { focus = next(after: account, in: order)?.objectID }
+                    .onSubmit { focus = next(after: account.objectID, in: order) }
                 } else {
                     Text(FinanceFormat.money(amount))
                         .monospacedDigit()
@@ -342,7 +356,7 @@ struct MacMonthEntryView: View {
 
     // MARK: -
 
-    private func next(after account: SharedFinanceAccount, in order: [SharedFinanceAccount]) -> SharedFinanceAccount? {
+    private func next(after account: NSManagedObjectID, in order: [NSManagedObjectID]) -> NSManagedObjectID? {
         guard let index = order.firstIndex(of: account), index + 1 < order.count else { return nil }
         return order[index + 1]
     }
@@ -354,10 +368,7 @@ struct MacMonthEntryView: View {
     private func close() {
         // The live prices it's been valued at become its own; see
         // MetalPriceFeed for why not before.
-        let prices = MetalPriceFeed.shared.prices(for: month)
-        month.goldPricePerOz = prices.gold
-        month.silverPricePerOz = prices.silver
-        month.close()
+        guard MonthRollover.finish(month, prices: MetalPriceFeed.shared.prices(for: month)) else { return }
         save()
         showsFinished = true
     }

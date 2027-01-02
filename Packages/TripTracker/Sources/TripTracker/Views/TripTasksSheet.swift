@@ -44,7 +44,7 @@ struct TripTasksSheet: View {
         let canEdit = desk.canEdit
 
         SheetStack {
-            List {
+            ModuleList {
                 Section {
                     ForEach(board.open) { entry in
                         row(entry, objects: objects, today: today, canEdit: canEdit)
@@ -72,6 +72,7 @@ struct TripTasksSheet: View {
                     }
                 }
             }
+            .phonePage()
             .navigationTitle("To Arrange")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -107,7 +108,7 @@ struct TripTasksSheet: View {
                 }
             }
         }
-        .tint(TripTrackerModule.accent.color)
+        .moduleTint()
     }
 
     @ViewBuilder
@@ -134,15 +135,16 @@ private struct TripTaskRow: View {
     let delete: () -> Void
 
     @Environment(\.openURL) private var openURL
+    @Environment(\.moduleLayout) private var layout
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Button(action: toggle) {
                 Image(systemName: entry.isDone ? "checkmark.circle.fill" : "circle")
                     .font(.title3)
-                    .foregroundStyle(entry.isDone ? AnyShapeStyle(TripTrackerModule.accent.color) : AnyShapeStyle(.secondary))
+                    .foregroundStyle(entry.isDone ? AnyShapeStyle(.moduleAccent) : AnyShapeStyle(.secondary))
                     .frame(width: 24)
-                    .contentShape(.rect)
+                    .contentShape(.rect.inset(by: layout == .tabs ? -10 : 0))
             }
             .buttonStyle(.plain)
             .disabled(!canEdit)
@@ -157,7 +159,7 @@ private struct TripTaskRow: View {
                 if let due = entry.dueText(on: today) {
                     Text(due)
                         .font(.caption)
-                        .foregroundStyle(entry.isOverdue(on: today) ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                        .foregroundStyle(entry.isOverdue(on: today) ? AnyShapeStyle(.moduleWarning) : AnyShapeStyle(.secondary))
                 }
                 if !entry.notes.isEmpty {
                     Text(entry.notes)
@@ -230,7 +232,7 @@ private struct AddTripTaskField: View {
                 .pickerStyle(.inline)
             } label: {
                 Image(systemName: text.isEmpty && kind == nil ? "plus" : shownKind.symbolName)
-                    .foregroundStyle(TripTrackerModule.accent.color)
+                    .foregroundStyle(.moduleAccent)
                     .frame(width: 24, height: 24)
                     .contentShape(.rect)
             }
@@ -322,7 +324,7 @@ struct TripTaskEditorView: View {
     var body: some View {
         let canEdit = desk.canEdit && !task.isGone
         SheetStack {
-            Form {
+            ModuleForm {
                 Section {
                     TextField("What to arrange", text: $draft.title)
                     Picker("Kind", selection: $draft.kind) {
@@ -358,6 +360,7 @@ struct TripTaskEditorView: View {
                     }
                 }
             }
+            .phonePage()
             .navigationTitle("To Arrange")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -378,7 +381,7 @@ struct TripTaskEditorView: View {
             // A swipe down would throw away what was typed without a word.
             .interactiveDismissDisabled(draft != original)
         }
-        .tint(TripTrackerModule.accent.color)
+        .moduleTint()
     }
 
     private var hasDue: Binding<Bool> {

@@ -55,7 +55,7 @@ struct ItemEditorView: View {
 
     var body: some View {
         SheetStack {
-            Form {
+            ModuleForm {
                 Section {
                     Picker("Kind", selection: $kind) {
                         ForEach(ItemKind.allCases, id: \.self) { kind in
@@ -138,6 +138,7 @@ struct ItemEditorView: View {
                     }
                 }
             }
+            .phonePage()
             .navigationTitle(item != nil ? "Edit" : (day == .unassigned ? "Add Idea" : "Add to Plan"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

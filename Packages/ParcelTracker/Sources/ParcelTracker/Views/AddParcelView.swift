@@ -25,7 +25,7 @@ struct AddParcelView: View {
 
     var body: some View {
         SheetStack {
-            Form {
+            ModuleForm {
                 Section {
                     TextField("Tracking number", text: $trackingNumber, axis: .vertical)
                         .textInputAutocapitalization(.characters)
@@ -80,6 +80,7 @@ struct AddParcelView: View {
             }
             .onAppear { isNumberFocused = true }
         }
+        .moduleTint()
     }
 
     private func save() {

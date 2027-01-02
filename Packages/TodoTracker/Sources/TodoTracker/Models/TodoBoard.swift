@@ -76,6 +76,16 @@ struct TodoBoard {
 
         var id: TodoDay { day }
         var isEmpty: Bool { overdue.isEmpty && open.isEmpty && done.isEmpty }
+        var hasOpen: Bool { !overdue.isEmpty || !open.isEmpty }
+
+        /// The day as VoiceOver reads it off the week strip.
+        var spoken: String {
+            var parts = ["\(TodoDayText.weekday(day)) \(TodoDayText.date(day))"]
+            if isToday { parts.append("Today") }
+            if !overdue.isEmpty { parts.append("\(overdue.count) overdue") }
+            parts.append(open.isEmpty ? "nothing to do" : "\(open.count) to do")
+            return parts.joined(separator: ", ")
+        }
     }
 
     let days: [Day]

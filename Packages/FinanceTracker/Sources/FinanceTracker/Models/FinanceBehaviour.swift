@@ -39,6 +39,7 @@ public extension SharedFinanceHousehold {
     /// Whether there's anything in it at all — the seeder's no-op test.
     var isEmpty: Bool {
         (accounts ?? []).isEmpty && (months ?? []).isEmpty && (metalItems ?? []).isEmpty && (transactions ?? []).isEmpty
+            && (pointsAccounts ?? []).isEmpty
     }
 }
 

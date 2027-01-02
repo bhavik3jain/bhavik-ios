@@ -33,7 +33,7 @@ struct TodoHomePeek: View {
                             entry.title,
                             detail: isOverdue ? entry.day.map { "from \(TodoDayText.short($0))" } ?? "" : "",
                             value: isOverdue ? "Overdue" : "",
-                            tint: .orange
+                            tint: Look.red
                         )
                     }
                     if due.count > Self.limit {

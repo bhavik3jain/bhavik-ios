@@ -16,7 +16,7 @@ struct AddShowView: View {
 
     var body: some View {
         SheetStack {
-            List {
+            ModuleList {
                 if apiKey.isEmpty {
                     Section {
                         Button {
@@ -32,7 +32,7 @@ struct AddShowView: View {
                 if let errorMessage {
                     Section {
                         Label(errorMessage, systemImage: "exclamationmark.triangle")
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(.moduleWarning)
                     }
                 }
 
@@ -87,6 +87,7 @@ struct AddShowView: View {
             .onSubmit(of: .search) {
                 Task { await search() }
             }
+            .phonePage()
             .navigationTitle("Add Show")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -62,7 +62,7 @@ struct TransactionEditorView: View {
             added: month?.sortedBudgets.map(\.category) ?? []
         )
         SheetStack {
-            Form {
+            ModuleForm {
                 Section {
                     TextField("Cost", text: $costText)
                         .keyboardType(.decimalPad)
@@ -76,7 +76,7 @@ struct TransactionEditorView: View {
                     if !suggestions.isEmpty {
                         ChipRow {
                             ForEach(suggestions) { suggestion in
-                                FinanceChip(title: suggestion.name, detail: suggestion.category, isSelected: false) {
+                                FinanceChip(title: suggestion.name, detail: suggestion.category, isSelected: false, isInCard: true) {
                                     choose(suggestion)
                                 }
                                 .accessibilityHint("Fills in what was used there last time")
@@ -129,12 +129,12 @@ struct TransactionEditorView: View {
                         ForEach(chipCategories(categories), id: \.self) { option in
                             FinanceChip(
                                 title: option,
-                                isSelected: SpendingSummary.key(option) == SpendingSummary.key(category)
+                                isSelected: SpendingSummary.key(option) == SpendingSummary.key(category), isInCard: true
                             ) {
                                 category = SpendingSummary.key(option) == SpendingSummary.key(category) ? "" : option
                             }
                         }
-                        FinanceChip(title: "+ New", isSelected: false) {
+                        FinanceChip(title: "+ New", isSelected: false, isInCard: true) {
                             newCategory = ""
                             addingCategory = true
                         }

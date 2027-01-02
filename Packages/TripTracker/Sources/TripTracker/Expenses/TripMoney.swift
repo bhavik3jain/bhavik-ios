@@ -63,8 +63,8 @@ public enum TripMoney {
     ///
     /// Text-backed rather than `TextField(value:format:)`, which only writes
     /// its binding on commit — and a decimal pad has no Return key, so tapping
-    /// Save straight after typing would save the old figure (the bug Points hit
-    /// with an opening balance).
+    /// Save straight after typing would save the old figure (the old Points
+    /// tracker did, with an opening balance).
     public static func parse(_ text: String, code: String, locale: Locale = .current) -> Int64? {
         var trimmed = text.trimmingCharacters(in: .whitespaces)
         // The decimal pad types the region's own separator. Where that's a

@@ -2,7 +2,8 @@ import Core
 import CoreData
 import SwiftUI
 
-/// A trip's days: a strip to pick one, and that day's timeline.
+/// A trip's days: one at a time on the phone (`PhonePlanView`), all of them in
+/// one list on the Mac.
 struct TripPlanView: View {
     let trip: SharedTrip
     @Binding var selectedDay: Int
@@ -44,7 +45,17 @@ struct TripPlanView: View {
         if layout == .sidebar {
             agenda(now: now)
         } else {
-            singleDay(now: now)
+            PhonePlanView(
+                trip: trip,
+                selectedDay: $selectedDay,
+                weather: weather,
+                now: now,
+                canEdit: canEdit,
+                present: present,
+                toggle: toggle,
+                delete: delete,
+                move: move
+            )
         }
     }
 
@@ -170,116 +181,17 @@ struct TripPlanView: View {
         }
     }
 
-    private func singleDay(now: Date) -> some View {
-        let dates = trip.dates
-        let day = min(max(selectedDay, 0), dates.dayCount - 1)
-        let plan = DayPlan(trip: trip, dayIndex: day)
-        let forecast = TripForecast.byDay(weather, dates: dates, asOf: now)
-        let upNext = plan.upNext(asOf: now)
-        let nowLine = plan.nowLineIndex(asOf: now)
-        let showsWeather = forecast.contains { $0 != nil }
-
-        return List {
-            tasksCard(now: now)
-
-            Section {
-                DayStrip(dates: dates, forecast: forecast, selectedDay: $selectedDay, now: now)
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
-            }
-
-            Section {
-                if plan.isEmpty {
-                    Button {
-                        present(.newItem(day: day))
-                    } label: {
-                        Label("Plan something for this day", systemImage: "plus.circle")
-                    }
-                }
-                ForEach(Array(plan.timed.enumerated()), id: \.element.id) { index, entry in
-                    if nowLine == index {
-                        NowLine()
-                    }
-                    row(for: entry, in: plan, isUpNext: entry.id == upNext?.id)
-                }
-                if let nowLine, nowLine == plan.timed.count, !plan.timed.isEmpty {
-                    NowLine()
-                }
-            } header: {
-                DayHeader(dates: dates, day: day, weather: forecast[safe: day] ?? nil, now: now)
-            }
-
-            if !plan.untimed.isEmpty {
-                Section(plan.isToday(asOf: now) ? "Anytime today" : "Anytime") {
-                    ForEach(plan.untimed) { entry in
-                        row(for: entry, in: plan, isUpNext: entry.id == upNext?.id)
-                    }
-                }
-            }
-
-            // Where a dragged idea will land: the end of the day, as "Move
-            // to…" puts it. Shown only while one is over the plan, so it can't
-            // be mistaken for a stop.
-            if isDropTargeted {
-                Section {
-                    DropHintRow(dayName: plan.isToday(asOf: now) ? "today" : "Day \(day + 1)")
-                }
-            }
-
-            if let flight = TripOverview.nextFlight(in: trip, asOf: now) {
-                Section {
-                    Button {
-                        present(.flight(flight))
-                    } label: {
-                        NextFlightCard(flight: flight, dates: dates, now: now)
-                    }
-                    .buttonStyle(.plain)
-                    .listRowBackground(TripTrackerModule.accent.color.opacity(0.12))
-                }
-            }
-
-            if showsWeather {
-                Section {
-                } footer: {
-                    WeatherAttributionView()
-                }
-            }
-        }
-        // The list starts right under the trip's header, and a card first in it
-        // sat flush against that. The day strip has room of its own above it.
-        .contentMargins(.top, layout == .tabs ? 12 : nil, for: .scrollContent)
-        .modifier(PlanDropTarget(enabled: layout == .sidebar && canEdit, isTargeted: $isDropTargeted) { drags in
-            let moved = withAnimation { ItineraryDrop.move(drags, toDay: day, in: trip) }
-            guard moved else { return false }
-            try? modelContext.saveIfNeeded()
-            trip.objectWillChange.send()
-            return true
-        })
-        .confirmationDialog(
-            "Move \(moving?.title ?? "") to…",
-            isPresented: Binding { moving != nil } set: { if !$0 { moving = nil } },
-            titleVisibility: .visible,
-            presenting: moving
-        ) { entry in
-            moveButtons(for: entry, from: day, dates: dates, now: now)
-        }
-    }
-
     @ViewBuilder
     private func row(for entry: DayPlan.Entry, in plan: DayPlan, isUpNext: Bool) -> some View {
         switch entry {
         case .item(let item):
-            TimelineRow(entry: entry, plan: plan, isUpNext: isUpNext, toggle: canEdit ? {
-                withAnimation { item.toggleDone() }
-                try? modelContext.saveIfNeeded()
-            } : nil) {
+            TimelineRow(entry: entry, plan: plan, isUpNext: isUpNext, toggle: canEdit ? { toggle(item) } : nil) {
                 present(.item(item))
             }
             .swipeActions(edge: .leading) {
                 if canEdit {
                     Button {
-                        withAnimation { item.toggleDone() }
-                        try? modelContext.saveIfNeeded()
+                        toggle(item)
                     } label: {
                         Label(item.isDone ? "Not done" : "Done", systemImage: item.isDone ? "arrow.uturn.backward" : "checkmark")
                     }
@@ -289,8 +201,7 @@ struct TripPlanView: View {
             .swipeActions(edge: .trailing) {
                 if canEdit {
                     Button(role: .destructive) {
-                        modelContext.delete(item)
-                        try? modelContext.saveIfNeeded()
+                        delete(item)
                     } label: {
                         Label("Delete", systemImage: "trash")
                     }
@@ -310,6 +221,16 @@ struct TripPlanView: View {
             }
             .contextMenu { moveMenu(for: entry, in: plan) }
         }
+    }
+
+    private func toggle(_ item: SharedItineraryItem) {
+        withAnimation { item.toggleDone() }
+        try? modelContext.saveIfNeeded()
+    }
+
+    private func delete(_ item: SharedItineraryItem) {
+        modelContext.delete(item)
+        try? modelContext.saveIfNeeded()
     }
 
     // MARK: Moving to another day
@@ -636,59 +557,6 @@ struct NowLine: View {
         .foregroundStyle(TripTrackerModule.accent.color)
         .listRowSeparator(.hidden)
         .accessibilityLabel("Now")
-    }
-}
-
-struct NextFlightCard: View {
-    let flight: SharedFlight
-    let dates: TripDates
-    let now: Date
-
-    var body: some View {
-        let accent = TripTrackerModule.accent.color
-        let day = flight.departsAt ?? dates.date(forDay: flight.dayIndex)
-        let daysAway = max(0, dates.calendar.dateComponents([.day], from: dates.calendar.startOfDay(for: now), to: dates.calendar.startOfDay(for: day)).day ?? 0)
-
-        HStack(spacing: 12) {
-            Image(systemName: "airplane")
-                .font(.title3)
-                .foregroundStyle(accent)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("NEXT FLIGHT · DAY \(flight.dayIndex + 1)")
-                    .font(.caption2)
-                    .fontWeight(.bold)
-                    .foregroundStyle(accent)
-                Text(flight.headline)
-                    .font(.headline)
-                Text(ItineraryFormat.flightWhen(flight, dates: dates))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-            }
-            Spacer(minLength: 6)
-            VStack(alignment: .trailing, spacing: 0) {
-                switch daysAway {
-                case 0:
-                    Text("today")
-                        .font(.subheadline)
-                        .fontWeight(.bold)
-                case 1:
-                    Text("tomorrow")
-                        .font(.subheadline)
-                        .fontWeight(.bold)
-                default:
-                    Text("in")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                    Text(counted(daysAway, "day"))
-                        .font(.subheadline)
-                        .fontWeight(.bold)
-                        .monospacedDigit()
-                }
-            }
-            .foregroundStyle(accent)
-        }
-        .contentShape(.rect)
     }
 }
 

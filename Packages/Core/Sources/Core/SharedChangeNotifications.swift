@@ -78,7 +78,7 @@ public enum SharedChangeNotifications {
         guard UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true else { return }
         let center = UNUserNotificationCenter.current()
         guard await center.notificationSettings().authorizationStatus == .notDetermined else { return }
-        _ = try? await center.requestAuthorization(options: [.alert, .sound])
+        _ = try? await center.requestAuthorization(options: [.alert, .sound, .badge])
     }
 
     /// Asks for permission from the Settings toggle. Returns whether
@@ -90,7 +90,7 @@ public enum SharedChangeNotifications {
         case .authorized, .provisional, .ephemeral:
             return true
         case .notDetermined:
-            return (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
+            return (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
         default:
             return false
         }
@@ -161,7 +161,7 @@ public enum SharedChangeNotifications {
         let content = UNMutableNotificationContent()
         content.title = notice.title
         // Two households are both called "Household" by default, so the title
-        // alone can't say whether it was Points or Finance.
+        // alone can't say whether it was Meals or Finance.
         content.subtitle = moduleName
         // The change lines too: the lock screen shows the first few, a long
         // press the rest of what fits, and a tap opens all of them.
@@ -411,7 +411,7 @@ final class SharedChangeNotificationDelegate: NSObject, UNUserNotificationCenter
 #if DEBUG
 public extension SharedChangeNotifications {
     /// `-SharedChangeProbe <module>`: one burst of made-up changes by
-    /// "Saloni", through the real coalescer and `post`, `delay` seconds after
+    /// "Sam", through the real coalescer and `post`, `delay` seconds after
     /// launch — time to leave the app, since a notification about the tracker
     /// on screen is held back. The only way to see one on a simulator, which
     /// can't sign in to iCloud to receive a partner's edit.
@@ -428,7 +428,7 @@ public extension SharedChangeNotifications {
                     objectKey: "probe-\(index)",
                     kind: .updated,
                     action: action,
-                    author: .named("Saloni")
+                    author: .named("Sam")
                 ))
             }
             for notice in coalescer.due(force: true) {

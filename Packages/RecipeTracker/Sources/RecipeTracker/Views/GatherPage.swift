@@ -234,7 +234,7 @@ private struct GatherRow: View {
                     Circle().fill(RecipeColors.accent)
                     Image(systemName: "checkmark")
                         .font(.system(size: 15, weight: .heavy))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(RecipeColors.onAccent)
                 } else {
                     Circle().strokeBorder(RecipeColors.dashed, lineWidth: 2)
                 }

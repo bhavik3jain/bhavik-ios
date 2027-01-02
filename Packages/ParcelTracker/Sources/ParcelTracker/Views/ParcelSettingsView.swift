@@ -15,7 +15,7 @@ struct ParcelSettingsView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ModuleForm {
                 Section {
                     SecureField("API key", text: $keyDraft)
                         .autocorrectionDisabled()
@@ -39,10 +39,10 @@ struct ParcelSettingsView: View {
                         }
                     case .valid:
                         Label("Credentials work", systemImage: "checkmark.circle.fill")
-                            .foregroundStyle(.green)
+                            .foregroundStyle(.moduleGood)
                     case .invalid(let message):
                         Label(message, systemImage: "exclamationmark.triangle")
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(.moduleWarning)
                     }
                 } header: {
                     Text("FedEx")
@@ -62,6 +62,7 @@ struct ParcelSettingsView: View {
                 }
             }
             .navigationTitle("Settings")
+            .moduleScreen()
             .onAppear {
                 keyDraft = fedExKey
                 secretDraft = fedExSecret

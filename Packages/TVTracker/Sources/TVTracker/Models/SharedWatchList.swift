@@ -38,8 +38,9 @@ public final class SharedWatchList: NSManagedObject, Identifiable {
 
     /// `name:` has no default on purpose: a bare `SharedWatchList(context:)`
     /// would resolve to NSManagedObject's inherited `init(context:)`, which
-    /// skips this body and looks the entity up by class — see
-    /// `HouseholdResolver` in Points for the log that caused.
+    /// skips this body and looks the entity up by class, logging "Failed to
+    /// find a unique match for an NSEntityDescription" once a second copy of
+    /// the model is loaded (the tests, the schema run).
     public convenience init(context: NSManagedObjectContext, name: String) {
         let entity = NSEntityDescription.entity(forEntityName: TVListModel.EntityName.list, in: context)!
         self.init(entity: entity, insertInto: context)
@@ -123,8 +124,8 @@ extension NSManagedObjectContext {
     /// would then fail to save as a cross-store relationship.
     func assignToStore(of existing: NSManagedObject, _ new: NSManagedObject) {
         // A temporary ID has no store yet; making it permanent fixes the one
-        // `existing` was itself assigned to (Points hit this with an entry on
-        // a just-created account).
+        // `existing` was itself assigned to (the old Points tracker hit this with
+        // an entry on a just-created account).
         if existing.objectID.isTemporaryID {
             try? obtainPermanentIDs(for: [existing])
         }

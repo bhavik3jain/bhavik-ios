@@ -13,7 +13,7 @@ public struct WidgetLine: Codable, Equatable, Hashable, Sendable {
 }
 
 /// Everything the Home Screen widget can show, written by the app and read by
-/// the widget. The widget never opens a store: twelve of them, most syncing
+/// the widget. The widget never opens a store: eleven of them, most syncing
 /// with iCloud, won't fit in the 30 MB a widget is given.
 ///
 /// It holds a week of days, each worked out as of that day, because the app
@@ -55,10 +55,14 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
         /// The hub row's own line.
         public let headline: String
         public let lines: [WidgetLine]
+        /// How many things want doing, for a widget with room for a number and
+        /// nothing else. Optional, or a file from before it couldn't be read.
+        public let count: Int?
 
-        public init(headline: String, lines: [WidgetLine]) {
+        public init(headline: String, lines: [WidgetLine], count: Int? = nil) {
             self.headline = headline
             self.lines = lines
+            self.count = count
         }
     }
 

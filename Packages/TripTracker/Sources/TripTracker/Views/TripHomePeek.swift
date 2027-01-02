@@ -36,8 +36,7 @@ struct TripHomePeek: View {
                             detail: [trip.destination, ItineraryFormat.dateRange(trip.dates), TripOverview.toArrange(for: trip, asOf: now) ?? ""]
                                 .filter { !$0.isEmpty }
                                 .joined(separator: " · "),
-                            value: TripOverview.countdown(days: trip.dates.daysUntilStart(asOf: now)),
-                            tint: TripTrackerModule.accent.color
+                            value: TripOverview.countdown(days: trip.dates.daysUntilStart(asOf: now))
                         )
                     }
                 }
@@ -54,8 +53,7 @@ struct TripHomePeek: View {
             PeekRow(
                 trip.title,
                 detail: trip.destination,
-                value: TripOverview.dayOfTrip(dates, asOf: now) ?? "",
-                tint: TripTrackerModule.accent.color
+                value: TripOverview.dayOfTrip(dates, asOf: now) ?? ""
             )
             if let next = plan.upNext(asOf: now) {
                 PeekRow(

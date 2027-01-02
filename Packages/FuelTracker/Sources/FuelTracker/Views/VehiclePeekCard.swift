@@ -13,11 +13,7 @@ struct VehiclePeekCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 9) {
-                Image(systemName: "car.fill")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 28, height: 28)
-                    .background(FuelTrackerModule.accent.color, in: RoundedRectangle(cornerRadius: 8))
+                LookIcon("car")
                 Text(summary.name)
                     .font(.headline)
             }
@@ -53,7 +49,7 @@ struct VehiclePeekCard: View {
                 Text(value)
                     .font(.title3)
                     .fontWeight(.bold)
-                    .foregroundStyle(FuelTrackerModule.accent.color)
+                    .foregroundStyle(Look.ink)
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)

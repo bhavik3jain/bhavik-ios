@@ -6,8 +6,8 @@ import UserNotifications
 ///
 /// One repeating trigger, and not a run of dated ones as Finance's
 /// `FinanceMonthReminder` has: iOS keeps 64 pending notifications for the
-/// whole app and drops the furthest without a word, and Finance, TV and
-/// Recipes can hold 60 of them. It's local, so each person in a shared plan
+/// whole app and drops the furthest without a word, and Finance, TV, Recipes
+/// and the prep steps (`MealPrepReminders`) can hold 61 of them. It's local, so each person in a shared plan
 /// gets their own and nothing syncs.
 public enum MealPlanReminder {
     /// Settings' "Weekly meal plan reminder" switch. On by default.
@@ -28,7 +28,7 @@ public enum MealPlanReminder {
     static func makeRequest() -> UNNotificationRequest {
         let content = UNMutableNotificationContent()
         content.title = "Plan next week's meals"
-        content.body = "A few minutes now, and lunch and dinner are settled from Sunday to Saturday."
+        content.body = "A few minutes now, and the meals are settled from Sunday to Saturday."
         content.sound = .default
         content.threadIdentifier = "meals.planWeek"
         // Read by Core's notification delegate: a tap opens Meals.

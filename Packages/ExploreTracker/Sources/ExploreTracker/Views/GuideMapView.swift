@@ -14,6 +14,7 @@ import SwiftUI
 struct GuideMapView: View {
     let guide: SharedGuide
 
+    @Environment(\.moduleLayout) private var layout
     @Environment(\.openURL) private var openURL
     @State private var filter: PlaceCategory?
     @State private var selectedID: NSManagedObjectID?
@@ -47,7 +48,7 @@ struct GuideMapView: View {
             ForEach(visible) { place in
                 if let point = place.point {
                     Marker(place.name, systemImage: place.category.symbolName, coordinate: point.coordinate)
-                        .tint(place.category.tint)
+                        .tint(layout == .tabs ? (place.isTried ? Color.gray : Look.blue) : place.category.tint)
                         .tag(place.objectID)
                 }
             }
@@ -92,7 +93,7 @@ struct GuideMapView: View {
         .navigationTitle(guide.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
+            BarItem {
                 GuideWeatherChip(point: region?.center, hasReading: $showsWeather)
             }
         }
@@ -132,18 +133,23 @@ struct GuideMapView: View {
         .scrollIndicators(.hidden)
     }
 
+    private func chipFill(isSelected: Bool) -> AnyShapeStyle {
+        switch layout {
+        case .tabs: isSelected ? AnyShapeStyle(Look.chosen) : AnyShapeStyle(Look.card)
+        case .sidebar: isSelected ? AnyShapeStyle(ExploreTrackerModule.accent.color) : AnyShapeStyle(.regularMaterial)
+        }
+    }
+
     private func chip(title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
                 .font(.subheadline)
                 .fontWeight(.semibold)
                 .foregroundStyle(isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
-                .padding(.horizontal, 14)
+                .padding(.horizontal, layout == .tabs ? 16 : 14)
                 .padding(.vertical, 7)
-                .background(
-                    isSelected ? AnyShapeStyle(ExploreTrackerModule.accent.color) : AnyShapeStyle(.regularMaterial),
-                    in: Capsule()
-                )
+                .frame(minHeight: layout == .tabs ? 44 : nil)
+                .background(chipFill(isSelected: isSelected), in: Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -184,15 +190,20 @@ struct PlaceMapCard: View {
     let estimate: WalkingEstimate?
     let directions: () -> Void
     let details: () -> Void
+    @Environment(\.moduleLayout) private var layout
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
-                Image(systemName: place.category.symbolName)
-                    .font(.headline)
-                    .foregroundStyle(.white)
-                    .frame(width: 38, height: 38)
-                    .background(place.category.tint, in: RoundedRectangle(cornerRadius: 10))
+                if layout == .tabs {
+                    LookIcon(place.category.symbolName).frame(width: 26)
+                } else {
+                    Image(systemName: place.category.symbolName)
+                        .font(.headline)
+                        .foregroundStyle(.white)
+                        .frame(width: 38, height: 38)
+                        .background(place.category.tint, in: RoundedRectangle(cornerRadius: 10))
+                }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(place.name)
                         .font(.headline)
@@ -217,16 +228,28 @@ struct PlaceMapCard: View {
                     Label("Directions", systemImage: "arrow.triangle.turn.up.right.diamond.fill")
                         .frame(maxWidth: .infinity)
                 }
-                .primaryActionStyle(tint: ExploreTrackerModule.accent.color)
+                .modulePrimaryAction()
                 .controlSize(.large)
 
                 Button("Details", action: details)
-                    .buttonStyle(.bordered)
+                    .moduleSecondaryAction()
                     .controlSize(.large)
             }
         }
-        .padding(16)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
+        .buttonBorderShape(layout == .tabs ? .capsule : .automatic)
+        .padding(layout == .tabs ? 18 : 16)
+        .modifier(PlaceCardBackground())
+    }
+}
+
+private struct PlaceCardBackground: ViewModifier {
+    @Environment(\.moduleLayout) private var layout
+
+    func body(content: Content) -> some View {
+        switch layout {
+        case .tabs: content.lookCard()
+        case .sidebar: content.background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
+        }
     }
 }
 

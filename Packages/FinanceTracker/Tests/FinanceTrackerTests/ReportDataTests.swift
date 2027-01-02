@@ -452,7 +452,7 @@ private func approximately(_ lhs: Double, _ rhs: Double, within tolerance: Doubl
     #expect(!data.trend.dips.isEmpty)
     #expect(data.spending.average != nil)
     #expect(data.spending.recurring.count == 4)
-    #expect(data.sections.count == 11, "Every section has something in it")
+    #expect(data.sections.count == 12, "Every section has something in it")
 
     let year = try #require(ReportDataFixture.report(.year(2026), seeded))
     #expect(year.year?.months.count == 9)

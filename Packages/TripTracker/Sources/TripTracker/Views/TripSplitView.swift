@@ -40,25 +40,46 @@ struct TripSplitView: View {
             empty
         } else if layout == .sidebar {
             HStack(spacing: 0) {
-                List {
+                ModuleList {
                     expenseSections(split)
                 }
                 .tableRowBackgroundsPlain()
                 Divider()
-                List {
+                ModuleList {
                     SplitSummarySections(trip: trip, split: split, canEdit: canEdit, showsTransfers: true, present: present)
                 }
                 .frame(width: 300)
             }
         } else {
-            List {
+            ModuleList {
                 SplitSummarySections(trip: trip, split: split, canEdit: canEdit, showsTransfers: false, present: present)
                 expenseSections(split)
             }
+            .phonePage()
         }
     }
 
+    @ViewBuilder
     private var empty: some View {
+        if layout == .tabs {
+            CardPage {
+                EmptyStateCard(
+                    "No expenses yet",
+                    message: "Add what this trip costs and who it was for. Split works out who owes whom, in as few payments as it can.",
+                    button: "Add expense",
+                    action: canEdit ? { present(.newExpense) } : nil
+                )
+                if canEdit {
+                    Button { present(.people) } label: { RowCard { LookRow("People", systemImage: "person.2") } }
+                        .buttonStyle(.pressable)
+                }
+            }
+        } else {
+            unavailable
+        }
+    }
+
+    private var unavailable: some View {
         ContentUnavailableView {
             Label("No expenses yet", systemImage: "divide.circle")
         } description: {
@@ -67,7 +88,7 @@ struct TripSplitView: View {
             // A view-only participant can't add, so is offered nothing.
             if canEdit {
                 Button("Add Expense") { present(.newExpense) }
-                    .buttonStyle(.borderedProminent)
+                    .moduleProminentAction()
                 Button("People") { present(.people) }
             }
         }
@@ -136,12 +157,19 @@ struct SplitSummarySections: View {
     let present: (TripSheet) -> Void
 
     @Environment(\.managedObjectContext) private var modelContext
+    @Environment(\.moduleLayout) private var layout
 
     var body: some View {
         let ledger = split.ledger
         let wording = split.wording
         Section {
-            hero(ledger: ledger, wording: wording)
+            if layout == .tabs {
+                navyHero(ledger: ledger, wording: wording)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+            } else {
+                hero(ledger: ledger, wording: wording)
+            }
         } footer: {
             if !canEdit {
                 Text("View only · ask \(ownerName) to record payments")
@@ -218,10 +246,31 @@ struct SplitSummarySections: View {
                     Label("Settle Up", systemImage: "arrow.left.arrow.right")
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
+                .moduleProminentAction()
             }
         }
         .padding(.vertical, 4)
+    }
+
+    /// Where this person stands, on the phone's navy card, and the way to
+    /// square it.
+    private func navyHero(ledger: TripLedger, wording: SplitWording) -> some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(alignment: .top, spacing: 12) {
+                SplitStanding(
+                    lines: split.people.me.map { me in
+                        ledger.currencies.map { wording.myBalance(ledger.balance(of: me, in: $0), code: $0) }
+                    } ?? [],
+                    total: totalLine(ledger: ledger)
+                )
+                menu
+            }
+            if !ledger.isSettled {
+                SoftButton("Settle Up", fills: true) { present(.settleUp) }
+            }
+        }
+        .padding(20)
+        .navyCard()
     }
 
     /// "Trip total €1,116.40", one figure per currency.
@@ -255,8 +304,17 @@ struct SplitSummarySections: View {
                 .pickerStyle(.menu)
             }
         } label: {
-            Image(systemName: "ellipsis.circle")
-                .font(.title3)
+            if layout == .tabs {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 19, weight: .medium))
+                    .foregroundStyle(.white)
+                    .frame(width: 44, height: 44)
+                    .contentShape(.rect)
+                    .padding(-10)
+            } else {
+                Image(systemName: "ellipsis.circle")
+                    .font(.title3)
+            }
         }
         .menuStyle(.button)
         .buttonStyle(.borderless)
@@ -290,8 +348,32 @@ struct SplitSummarySections: View {
         }
     }
 
+    /// For the Mac's card; the phone's is on navy.
     private func tint(_ minor: Int64) -> Color {
         minor > 0 ? .green : minor < 0 ? .orange : .secondary
+    }
+}
+
+/// "You're owed €38.00" over what the trip has cost.
+private struct SplitStanding: View {
+    /// One per currency; none while it isn't known who "you" are.
+    let lines: [String]
+    let total: String
+    @Environment(\.lookTone) private var tone
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(lines, id: \.self) { line in
+                Text(line)
+                    .lookFont(24, .semibold, tracking: -0.5, relativeTo: .title2)
+                    .foregroundStyle(tone.ink)
+            }
+            Text(total)
+                .lookFont(lines.isEmpty ? 24 : 15, lines.isEmpty ? .semibold : .regular, relativeTo: .subheadline)
+                .foregroundStyle(lines.isEmpty ? tone.ink : tone.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -317,7 +399,7 @@ struct BalanceRow: View {
                     ForEach(balances.keys.sorted(), id: \.self) { code in
                         let minor = balances[code] ?? 0
                         Text(wording.balance(minor, code: code, isMe: person.isMe))
-                            .foregroundStyle(minor > 0 ? Color.green : Color.orange)
+                            .foregroundStyle(minor > 0 ? .moduleGood : .moduleWarning)
                     }
                 }
                 .font(.subheadline.monospacedDigit())
@@ -337,6 +419,7 @@ struct TransferRow: View {
     let wording: SplitWording
     let canEdit: Bool
     let record: () -> Void
+    @Environment(\.moduleLayout) private var layout
 
     var body: some View {
         HStack {
@@ -345,8 +428,9 @@ struct TransferRow: View {
             Spacer(minLength: 8)
             if canEdit {
                 Button("Record", action: record)
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+                    .moduleSecondaryAction()
+                    .controlSize(layout == .tabs ? .large : .small)
+                    .buttonBorderShape(layout == .tabs ? .capsule : .automatic)
             }
         }
     }
@@ -357,15 +441,16 @@ struct ExpenseRow: View {
     let record: ExpenseRecord
     let wording: SplitWording
     let ledger: TripLedger
+    @Environment(\.moduleLayout) private var layout
 
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: record.isPayment ? "arrow.left.arrow.right" : record.category.symbolName)
-                .foregroundStyle(TripTrackerModule.accent.color)
+                .foregroundStyle(layout == .tabs ? AnyShapeStyle(Look.ink) : AnyShapeStyle(.moduleAccent))
                 .frame(width: 24)
             VStack(alignment: .leading, spacing: 2) {
                 Text(record.isPayment ? wording.payment(record) : record.title)
-                    .fontWeight(.semibold)
+                    .fontWeight(layout == .tabs ? .medium : .semibold)
                     .lineLimit(2)
                 Text(record.isPayment ? TripMoney.format(record.amountMinor, code: record.currencyCode) : wording.paidBy(record))
                     .font(.caption)
@@ -373,7 +458,7 @@ struct ExpenseRow: View {
                 if !record.splitReadsAsStored {
                     Label("Split needs a look", systemImage: "exclamationmark.triangle")
                         .font(.caption)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(.moduleWarning)
                 }
             }
             Spacer(minLength: 8)
@@ -387,11 +472,11 @@ struct ExpenseRow: View {
         }
     }
 
-    private func tint(_ involvement: ExpenseInvolvement) -> Color {
+    private func tint(_ involvement: ExpenseInvolvement) -> AnyShapeStyle {
         switch involvement {
-        case .lent: .green
-        case .borrowed: .orange
-        default: .secondary
+        case .lent: AnyShapeStyle(.moduleGood)
+        case .borrowed: AnyShapeStyle(.moduleWarning)
+        default: AnyShapeStyle(.secondary)
         }
     }
 }

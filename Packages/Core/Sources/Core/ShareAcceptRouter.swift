@@ -56,6 +56,7 @@ public final class ShareAcceptRouter: ObservableObject {
     }
 
     private var trackersByShareType: [String: Tracker] = [:]
+    private var retiredShareTypes: [String: ShareAcceptMessage] = [:]
     private var underWay: [Invitation] = []
     private var monitor: CloudSyncMonitor?
     /// Trackers to name in this launch's one notice about stuck storage.
@@ -71,6 +72,17 @@ public final class ShareAcceptRouter: ObservableObject {
         moduleName: String
     ) {
         trackersByShareType[recordTypePrefix] = Tracker(moduleID: moduleID, name: moduleName, container: container)
+    }
+
+    /// A share root no tracker has any more. Without this its links came up as
+    /// made by an older version, with advice that would never have helped.
+    public func retire(shareType: String, moduleName: String, nowIn successor: String) {
+        retiredShareTypes[shareType] = .retired(tracker: moduleName, nowIn: successor)
+    }
+
+    /// What to say of a share of `type` that no tracker here takes.
+    func messageForUnclaimed(_ type: String?) -> ShareAcceptMessage {
+        type.flatMap { retiredShareTypes[$0] } ?? .madeByOlderVersion
     }
 
     /// Called once every tracker is registered: listens for shared stores
@@ -135,9 +147,9 @@ public final class ShareAcceptRouter: ObservableObject {
     }
 
     private func handOver(_ metadata: CKShare.Metadata) {
-        guard let type = metadata.share[CKShare.SystemFieldKey.shareType] as? String,
-              let tracker = trackersByShareType[type] else {
-            show(.madeByOlderVersion)
+        let shareType = metadata.share[CKShare.SystemFieldKey.shareType] as? String
+        guard let type = shareType, let tracker = trackersByShareType[type] else {
+            show(messageForUnclaimed(shareType))
             return
         }
         let url = metadata.share.url

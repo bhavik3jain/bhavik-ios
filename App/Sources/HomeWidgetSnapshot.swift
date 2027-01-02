@@ -1,5 +1,6 @@
 #if os(iOS)
 import Core
+import FinanceTracker
 import SwiftUI
 import UIKit
 import WidgetKit
@@ -15,11 +16,13 @@ enum HomeWidgetSnapshot {
 
     static func save(asOf now: Date = .now, detail: (SelectedModule, Date) -> WidgetSnapshot.Detail) {
         // No App Group, no widget to write for: checked first, since working
-        // out a week of twelve trackers isn't free.
+        // out a week of eleven trackers isn't free.
         guard let file = WidgetSnapshot.sharedFile else { return }
         let fixed = Dictionary(uniqueKeysWithValues: dateless.map { ($0.rawValue, detail($0, now)) })
-        let snapshot = WidgetSnapshot.make(trackers: SelectedModule.allCases.map(tracker), asOf: now) { tracker, moment in
-            fixed[tracker.id]
+        let perks = CardPerkReminders.shared.book
+        let snapshot = WidgetSnapshot.make(trackers: SelectedModule.allCases.map(tracker) + [cardPerks], asOf: now) { tracker, moment in
+            if tracker.id == CardPerksRouter.trackerID { return perks.widgetDetail(asOf: moment) }
+            return fixed[tracker.id]
                 ?? SelectedModule(rawValue: tracker.id).map { detail($0, moment) }
                 ?? .init(headline: "", lines: [])
         }
@@ -34,6 +37,12 @@ enum HomeWidgetSnapshot {
             light: rgb(module.accent.color, .light),
             dark: rgb(module.accent.color, .dark)
         )
+    }
+
+    /// Part of Finance, with a widget of its own.
+    private static var cardPerks: WidgetSnapshot.Tracker {
+        let finance = tracker(.finance)
+        return .init(id: CardPerksRouter.trackerID, name: "Card Perks", symbolName: "creditcard.fill", light: finance.light, dark: finance.dark)
     }
 
     private static func rgb(_ color: Color, _ style: UIUserInterfaceStyle) -> WidgetSnapshot.RGB {

@@ -9,7 +9,7 @@ struct ExercisesListView: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            ModuleList {
                 ForEach(ExerciseCatalog(exercises, matching: searchText).groups) { group in
                     Section(group.muscleGroup.displayName) {
                         ForEach(group.entries) { entry in
@@ -31,10 +31,12 @@ struct ExercisesListView: View {
                     }
                 }
             }
+            .phonePage()
             .searchable(text: $searchText, prompt: "Search exercises")
             .navigationTitle("Exercises")
+            .moduleScreen()
             .toolbar {
-                ToolbarItem(placement: .primaryAction) {
+                BarItem {
                     Button {
                         showingNewExercise = true
                     } label: {
@@ -54,12 +56,13 @@ private struct UnusedExerciseView: View {
     let name: String
 
     var body: some View {
-        List {
+        ModuleList {
             Section("History") {
                 Text("No completed sets yet")
                     .foregroundStyle(.secondary)
             }
         }
+        .phonePage()
         .navigationTitle(name)
         .navigationBarTitleDisplayMode(.inline)
     }

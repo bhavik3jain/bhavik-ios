@@ -1,3 +1,4 @@
+import Core
 import Foundation
 
 /// Small facts about finished workouts, for summaries outside the module.
@@ -23,6 +24,14 @@ public enum WorkoutStats {
         let minutes = Int(finished.timeIntervalSince(session.startedAt) / 60)
         let hours = minutes / 60
         return hours > 0 ? "\(hours) hr \(minutes % 60) min" : "\(minutes) min"
+    }
+
+    /// "12 sets · 52 min · 2026", under a past workout's date.
+    @MainActor
+    static func summaryLine(for session: WorkoutSession, calendar: Calendar = .current) -> String {
+        let sets = completedSetCount(for: session)
+        return [sets == 0 ? "No sets done" : counted(sets, "set"), durationText(for: session), String(calendar.component(.year, from: session.startedAt))]
+            .compactMap(\.self).joined(separator: " · ")
     }
 
     @MainActor

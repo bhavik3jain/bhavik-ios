@@ -146,7 +146,9 @@ struct FinanceReportNotificationRouting: ViewModifier {
 
     func body(content: Content) -> some View {
         content.onChange(of: router.destinationToOpen, initial: true) { _, destination in
-            guard let destination, FinanceReportRouter.shared.open(destination: destination) else { return }
+            guard let destination,
+                  FinanceReportRouter.shared.open(destination: destination) || CardPerksRouter.shared.open(destination: destination)
+            else { return }
             router.destinationToOpen = nil
         }
     }
@@ -191,19 +193,19 @@ struct AppleIntelligenceSection: View {
             Section {
                 if showsTrips {
                     Toggle(isOn: Binding(get: { trips.isEnabled }, set: { trips.setEnabled($0) })) {
-                        ModuleSwitchLabel(accent: TripTrackerModule.accent, icon: SelectedModule.trips.icon)
+                        ModuleSwitchLabel(module: .trips, accent: TripTrackerModule.accent)
                     }
                     .accessibilityLabel("Apple Intelligence in Trips")
                 }
                 if showsFinance {
                     Toggle(isOn: Binding(get: { finance.isEnabled }, set: { finance.setEnabled($0) })) {
-                        ModuleSwitchLabel(accent: FinanceTrackerModule.accent, icon: SelectedModule.finance.icon)
+                        ModuleSwitchLabel(module: .finance, accent: FinanceTrackerModule.accent)
                     }
                     .accessibilityLabel("Apple Intelligence in Finance")
                 }
                 if showsMeals {
                     Toggle(isOn: Binding(get: { meals.isEnabled }, set: { meals.setEnabled($0) })) {
-                        ModuleSwitchLabel(accent: MealTrackerModule.accent, icon: SelectedModule.meals.icon)
+                        ModuleSwitchLabel(module: .meals, accent: MealTrackerModule.accent)
                     }
                     .accessibilityLabel("Apple Intelligence in Meals")
                 }
@@ -274,18 +276,14 @@ struct AppleIntelligenceSection: View {
 /// A tracker's name beside its white-on-accent icon, as the Trackers list in
 /// the same screen draws it.
 private struct ModuleSwitchLabel: View {
+    let module: SelectedModule
     let accent: ModuleAccent
-    let icon: String
 
     var body: some View {
         Label {
             Text(accent.name)
         } icon: {
-            Image(systemName: icon)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 26, height: 26)
-                .background(accent.color, in: RoundedRectangle(cornerRadius: 7))
+            TrackerIcon(accent: accent, icon: module.icon, lineIcon: module.lineIcon)
         }
     }
 }

@@ -11,6 +11,24 @@ import SwiftUI
 // whose `if` is false has no children, so the `.task` attached to it never
 // runs and the weather never arrives — which is exactly the state it starts in.
 
+private extension View {
+    func weatherSymbol() -> some View { modifier(WeatherSymbol()) }
+}
+
+/// The system's colours on the Mac. On the phone the symbols are in ink: a
+/// multicolour cloud is white, and on a white card "Cloudy" had no picture.
+private struct WeatherSymbol: ViewModifier {
+    @Environment(\.moduleLayout) private var layout
+
+    func body(content: Content) -> some View {
+        if layout == .sidebar {
+            content.symbolRenderingMode(.multicolor)
+        } else {
+            content.symbolRenderingMode(.hierarchical).foregroundStyle(Look.ink)
+        }
+    }
+}
+
 /// The small "72°" chip on a guide card and on the map's title bar. Draws
 /// nothing at all until there is a reading.
 struct GuideWeatherChip: View {
@@ -33,7 +51,7 @@ struct GuideWeatherChip: View {
             if let weather {
                 HStack(spacing: 4) {
                     Image(systemName: weather.symbolName)
-                        .symbolRenderingMode(.multicolor)
+                        .weatherSymbol()
                     Text(WeatherFormat.temperature(weather.temperatureCelsius))
                         .fontWeight(.semibold)
                         .monospacedDigit()
@@ -74,7 +92,7 @@ struct GuideWeatherCard: View {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(alignment: .center, spacing: 14) {
                         Image(systemName: current.symbolName)
-                            .symbolRenderingMode(.multicolor)
+                            .weatherSymbol()
                             .font(.system(size: 30))
                         VStack(alignment: .leading, spacing: 2) {
                             Text(WeatherFormat.temperature(current.temperatureCelsius))
@@ -92,7 +110,7 @@ struct GuideWeatherCard: View {
                                         .font(.caption2)
                                         .foregroundStyle(.secondary)
                                     Image(systemName: day.symbolName)
-                                        .symbolRenderingMode(.multicolor)
+                                        .weatherSymbol()
                                         .font(.subheadline)
                                         .frame(height: 20)
                                     Text(WeatherFormat.temperature(day.highCelsius))

@@ -411,7 +411,7 @@ private struct PartSwitcher: View {
                     .fixedSize(horizontal: fills, vertical: false)
             }
             .font(.body.weight(.semibold))
-            .foregroundStyle(isOn ? RecipeColors.onWhite : .white)
+            .foregroundStyle(isOn ? AnyShapeStyle(RecipeColors.onWhite) : AnyShapeStyle(.white))
             .padding(.horizontal, 12)
             .frame(maxWidth: fills ? .infinity : nil, minHeight: 44)
             .background(isOn ? .white : .clear, in: Capsule())
@@ -433,9 +433,9 @@ private struct MeanwhileButton: View {
         Button(action: action) {
             HStack(spacing: 12) {
                 ZStack {
-                    Circle().fill(RecipeColors.card)
+                    Circle().fill(RecipeColors.cookingPage)
                     Circle().strokeBorder(RecipeColors.branch, lineWidth: 2.5)
-                    RecipeGlyphView(fixed: RecipeGlyph(part.place), size: 24).foregroundStyle(RecipeColors.accentText)
+                    RecipeGlyphView(fixed: RecipeGlyph(part.place), size: 24).foregroundStyle(RecipeColors.mark)
                 }
                 .frame(width: 40, height: 40)
                 (Text(verbatim: part.title).fontWeight(.bold) + Text(verbatim: ", \(words)"))

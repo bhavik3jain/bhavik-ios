@@ -143,3 +143,12 @@ public extension VehicleSummary {
         amount.formatted(.currency(code: "USD").precision(.fractionLength(0)))
     }
 }
+
+public extension VehicleSummary {
+    /// "Filled yesterday at 41,200 mi".
+    func lastFillUpLine(asOf now: Date = .now, calendar: Calendar = .current) -> String? {
+        guard let lastFillUp else { return nil }
+        let when = "Filled \(TileDay.inSentence(lastFillUp, asOf: now, calendar: calendar))"
+        return lastOdometer.map { "\(when) at \($0.formatted()) mi" } ?? when
+    }
+}

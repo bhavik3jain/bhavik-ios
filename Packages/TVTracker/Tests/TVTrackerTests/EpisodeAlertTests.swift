@@ -166,9 +166,9 @@ private func plan(_ shows: [EpisodeAlertPlanner.ShowInput], _ preferences: Episo
     }
     let alerts = plan(shows)
     #expect(alerts.count == EpisodeAlertPlanner.maximumAlerts)
-    #expect(EpisodeAlertPlanner.maximumAlerts + 12 < 64, "Under iOS's 64 pending, alongside Finance's twelve")
+    #expect(EpisodeAlertPlanner.maximumAlerts + 6 + 6 + 8 + 16 + 1 == 62, "Under iOS's 64 pending, with Finance's months and card perks, Recipes', Meals' prep and Meals' weekly")
     #expect(alerts.map(\.fireDate) == alerts.map(\.fireDate).sorted())
-    #expect(alerts.last?.day.day == 19, "Three shows a day from the 6th: the 40th lands on the 19th")
+    #expect(alerts.last?.day.day == 14, "Three shows a day from the 6th: the 25th lands on the 14th")
 }
 
 @Test func everyIdentifierCarriesThePrefix() {

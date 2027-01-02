@@ -30,7 +30,7 @@ struct TVHomePeek: View {
                 VStack(alignment: .leading, spacing: 12) {
                     // Oldest first, so the top row is what to watch next.
                     ForEach(ready.prefix(3)) { episode in
-                        PeekRow(episode.showName, detail: label(episode), value: "Ready", tint: TVTrackerModule.accent.color)
+                        PeekRow(episode.showName, detail: label(episode), value: "Ready")
                     }
                     if !upcoming.isEmpty {
                         Text("Coming up")
