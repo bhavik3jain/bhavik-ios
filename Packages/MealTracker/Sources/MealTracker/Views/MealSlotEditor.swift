@@ -35,9 +35,9 @@ struct MealSlotEditor: View {
 
     var body: some View {
         let shelf = fetch.shelf
-        let canAdd = shelf.canAdd(in: container)
+        let canAdd = shelf.canAdd
         let isEditable = shelf.canEdit(plan, in: container)
-        let people = shelf.choosable(in: container).map(\.eater)
+        let people = shelf.choosable.map(\.eater)
         // Not the slot itself, or what's in it would be "planned for" today.
         let uses = MealUses(shelf.meals.filter { $0.day != plan.day || $0.slot != plan.slot }, today: today)
         SheetStack {

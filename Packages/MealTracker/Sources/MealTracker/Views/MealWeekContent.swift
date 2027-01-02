@@ -33,7 +33,7 @@ struct MealWeekContent: View {
                             }
                         }
                     }
-                    Section {} footer: { MealSharingNote(planners: shelf.planners) }
+                    Section {} footer: { MealSharingNote(household: shelf.household) }
                 }
             }
         }
@@ -89,7 +89,7 @@ private struct MealSlotButton<Content: View>: View {
     private var desk: MealDesk { MealDesk(context: context, container: container) }
 
     var body: some View {
-        let canAdd = shelf.canAdd(in: container)
+        let canAdd = shelf.canAdd
         let canClear = plan.meals.contains { shelf.canEdit($0.id, in: container) }
         Button { editing = plan.ref } label: {
             content(canAdd)
@@ -230,7 +230,7 @@ private struct MacMealTable: View {
                 .background(.background, in: shape)
                 .clipShape(shape)
                 .overlay(shape.strokeBorder(.separator.opacity(0.7)))
-                MealSharingNote(planners: shelf.planners)
+                MealSharingNote(household: shelf.household)
             }
             .padding(20)
             .readableWidthInSidebar(1000)

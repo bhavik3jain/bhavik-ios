@@ -15,10 +15,11 @@ struct IdeasScreen: View {
     @State private var isAdding = false
     @State private var isPasting = false
     @State private var page: WebPage?
+    @State private var showsHousehold = false
 
     var body: some View {
         let shelf = fetch.shelf
-        let canAdd = shelf.canAdd(in: container)
+        let canAdd = shelf.canAdd
         let book = MealIdeaBook(shelf.ideas, matching: query)
         let uses = MealUses(shelf.meals, today: today)
         NavigationStack {
@@ -57,12 +58,16 @@ struct IdeasScreen: View {
                         .help("Add ideas")
                     }
                 }
-                ToolbarItem(placement: layout.secondaryToolbarPlacement) { ShareMealsButton() }
+                ToolbarItem(placement: layout.secondaryToolbarPlacement) {
+                    Button("Household", systemImage: "person.2") { showsHousehold = true }
+                        .help("Who you plan with, and who can see this")
+                }
             }
         }
         .sheet(item: $editing) { MealIdeaEditor(idea: $0, object: shelf.idea($0), today: today) }
         .sheet(isPresented: $isAdding) { MealIdeaEditor(idea: nil, object: nil, today: today) }
         .sheet(isPresented: $isPasting) { MealPasteView() }
+        .mealHousehold(isPresented: $showsHousehold, today: today)
         .webSheet($page, tint: MealTrackerModule.accent.color)
         .keepsCurrent($today)
     }

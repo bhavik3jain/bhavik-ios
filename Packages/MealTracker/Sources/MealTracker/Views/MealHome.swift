@@ -1,24 +1,26 @@
 import Core
+import CoreData
 import SwiftUI
 
 public extension MealTrackerModule {
     /// The home screen's one-line summary: "Tonight: Pasta".
-    static func homeDetail(entries: [SharedMealEntry], asOf now: Date = .now) -> String {
-        MealGlance(entries, asOf: now).homeDetail
+    @MainActor
+    static func homeDetail(entries: [SharedMealEntry], container: NSPersistentCloudKitContainer?, asOf now: Date = .now) -> String {
+        MealGlance(entries, container: container, asOf: now).homeDetail
     }
 
     /// What long-pressing Meals on the home screen shows: today's lunch and
     /// dinner, and tomorrow's dinner.
     @MainActor
-    static func homePeek(entries: [SharedMealEntry], asOf now: Date = .now) -> some View {
-        MealHomePeek(glance: MealGlance(entries, asOf: now))
+    static func homePeek(entries: [SharedMealEntry], container: NSPersistentCloudKitContainer?, asOf now: Date = .now) -> some View {
+        MealHomePeek(glance: MealGlance(entries, container: container, asOf: now))
     }
 
     /// The Mac Overview's Meals card: tonight, tomorrow, and how much of the
     /// week is settled.
     @MainActor
-    static func overviewCard(entries: [SharedMealEntry], asOf now: Date = .now, open: @escaping () -> Void) -> some View {
-        MealOverviewCard(glance: MealGlance(entries, asOf: now), open: open)
+    static func overviewCard(entries: [SharedMealEntry], container: NSPersistentCloudKitContainer?, asOf now: Date = .now, open: @escaping () -> Void) -> some View {
+        MealOverviewCard(glance: MealGlance(entries, container: container, asOf: now), open: open)
     }
 }
 
@@ -34,7 +36,7 @@ struct MealHomePeek: View {
                     PeekRow(glance.tomorrow.summary, detail: "Dinner tomorrow")
                 }
             } else {
-                PeekEmpty("Nothing planned yet.")
+                PeekEmpty(glance.isWaiting ? "Nothing has arrived from the shared household yet." : "Nothing planned yet.")
             }
         }
     }
@@ -47,7 +49,10 @@ struct MealOverviewCard: View {
     var body: some View {
         OverviewCard(accent: MealTrackerModule.accent, icon: MealTrackerModule.symbolName, open: open) {
             if !glance.hasAny {
-                OverviewEmptyState("Nothing planned yet", message: "Plan the week's lunches and dinners.")
+                OverviewEmptyState(
+                    glance.isWaiting ? "No shared meals yet" : "Nothing planned yet",
+                    message: glance.isWaiting ? "Nothing has arrived from the shared household." : "Plan the week's lunches and dinners."
+                )
             } else {
                 VStack(alignment: .leading, spacing: 4) {
                     OverviewValue("\(glance.settledDinners) of 7", unit: "dinners")

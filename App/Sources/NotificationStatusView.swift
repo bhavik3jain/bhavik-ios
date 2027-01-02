@@ -284,7 +284,9 @@ struct NotificationStatusView: View {
             participatingModuleIDs: status.inputs.participatingModuleIDs,
             serverAlertIDs: status.serverAlertIDs,
             expectedOwnedAlertCount: status.expectedOwnedAlertCount,
-            serverError: status.error
+            serverError: status.error,
+            stuckModuleIDs: Set(ShareAcceptRouter.shared.stuckStores.filter { $0.value == .repairsAtNextLaunch }.keys),
+            unrepairedModuleIDs: Set(ShareAcceptRouter.shared.stuckStores.filter { $0.value == .gaveUp }.keys)
         )
         entries = SharedChangeActivityLog.entries()
         checking = false

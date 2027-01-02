@@ -92,6 +92,107 @@ struct MealDesk {
         save()
     }
 
+    /// Suggest Meals' Add to Week: the ones that were kept, in one save, into
+    /// the household. A slot somebody filled while they were being looked over
+    /// is left as it is, and so is a day that's gone. Returns how many went in.
+    @discardableResult
+    func add(_ suggestions: [MealAcceptance], today: MealDay, asOf now: Date = .now) -> Int {
+        let entries = objects(SharedMealEntry.fetchRequest())
+        var meals = entries.values.compactMap(PlannedMeal.init)
+        let roster = MealRoster(objects(SharedMealPerson.fetchRequest()).values.compactMap(MealPerson.init))
+        // Only the household's: with none this person may write in, `planner()`
+        // would start one nobody else sees.
+        let household = MealHousehold(in: context, container: container, isWriting: true)
+        guard household.home != nil || household.planners.isEmpty else { return 0 }
+        var home = household.home
+        var count = 0
+        for suggestion in suggestions where suggestion.ref.day >= today {
+            guard let title = MealText.trimmed(suggestion.title) else { continue }
+            let plan = MealSlotPlan(day: suggestion.ref.day, slot: suggestion.ref.slot, meals: meals, roster: roster)
+            guard plan.isOpen else { continue }
+            // "Not decided" becomes the meal: beside it, the slot would have
+            // said both. One in a second plan of this person's own makes way
+            // for the household's instead, or nobody else would see the meal.
+            let undecided = plan.meals.filter(\.eaters.isEmpty).compactMap { entries[$0.id] }
+            guard undecided.allSatisfy(isEditable) else { continue }
+            let entry = undecided.first { $0.planner == nil || $0.planner == home }
+            undecided.filter { $0 != entry && MealText.trimmed($0.notes) == nil }.forEach(context.delete)
+            if let entry {
+                entry.title = title
+                entry.state = .planned
+            } else {
+                let planner = home ?? planner()
+                home = planner
+                let entry = SharedMealEntry(day: suggestion.ref.day, slot: suggestion.ref.slot, planner: planner, asOf: now)
+                entry.title = title
+                entry.state = .planned
+                entry.sortOrder = 1
+                keepID(of: entry)
+            }
+            // Two for one slot would both have found it empty.
+            meals.removeAll { $0.day == suggestion.ref.day && $0.slot == suggestion.ref.slot && $0.eaters.isEmpty }
+            meals.append(PlannedMeal(id: suggestion.ref.id, day: suggestion.ref.day, slot: suggestion.ref.slot, title: title))
+            count += 1
+        }
+        guard count > 0 else { return 0 }
+        do {
+            try context.saveIfNeeded()
+            return count
+        } catch {
+            context.rollback()
+            return 0
+        }
+    }
+
+    // MARK: - The household
+
+    func renameHousehold(to name: String) {
+        guard let name = MealText.trimmed(name) else { return }
+        // Before anything's planned there's none to name yet.
+        let planner = planner()
+        if planner.name != name { planner.name = name }
+        save()
+    }
+
+    /// Brings this person's other plans into the household: the people it
+    /// doesn't have, the ideas, and the meals that aren't there already, in one
+    /// save. Returns what was added, nil when it couldn't be.
+    ///
+    /// Theirs are left as they were when they joined someone else's household.
+    /// When both are their own and both on screen, they're moved instead.
+    @discardableResult
+    func bringInOtherPlans(asOf now: Date = .now) -> MealBringIn? {
+        let household = MealHousehold(in: context, container: container, isWriting: true)
+        guard household.canBringIn, let home = household.home, let bringIn = household.bringIn else { return nil }
+        for eater in bringIn.people { insertPerson(eater, in: home, asOf: now) }
+        insert(bringIn.ideas.map { MealIdeaDraft($0) }, in: home, after: home.ideas?.map(\.sortOrder).max() ?? 0, asOf: now)
+        for meal in bringIn.meals {
+            let entry = SharedMealEntry(day: meal.day, slot: meal.slot, planner: home, asOf: now)
+            entry.title = meal.title
+            entry.state = meal.state
+            entry.eaters = meal.eaters
+            entry.notes = meal.notes
+            entry.sortOrder = meal.sortOrder
+            keepID(of: entry)
+        }
+        if household.bringsInByMoving {
+            for planner in household.outside {
+                // Not a meal whose day can't be read, which wasn't brought.
+                (planner.entries ?? []).filter { $0.day != nil }.forEach(context.delete)
+                (planner.people ?? []).forEach(context.delete)
+                (planner.ideas ?? []).forEach(context.delete)
+            }
+        }
+        do {
+            try context.saveIfNeeded()
+            return bringIn
+        } catch {
+            // Half of it left behind would go out with the next save.
+            context.rollback()
+            return nil
+        }
+    }
+
     // MARK: - People
 
     func addPerson(_ name: String, asOf now: Date = .now) {
@@ -193,8 +294,8 @@ struct MealDesk {
         context.delete(entry)
     }
 
-    private func insertPerson(_ eater: MealEater, asOf now: Date) {
-        let planner = planner()
+    private func insertPerson(_ eater: MealEater, in planner: SharedMealPlanner? = nil, asOf now: Date) {
+        let planner = planner ?? self.planner()
         let last = planner.people?.filter { !$0.isGone }.map(\.sortOrder).max() ?? 0
         let person = SharedMealPerson(name: eater.name, key: eater.key, planner: planner, asOf: now)
         person.sortOrder = last + 1
@@ -205,11 +306,16 @@ struct MealDesk {
     private func insertIdeas(_ drafts: [MealIdeaDraft], asOf now: Date) -> Int {
         let existing = objects(SharedMealIdea.fetchRequest()).values
         var seen = Set(existing.map { MealText.squeezed($0.title) })
-        var order = existing.map(\.sortOrder).max() ?? 0
+        let order = existing.map(\.sortOrder).max() ?? 0
         let new = drafts.filter { $0.canSave && seen.insert(MealText.squeezed($0.title)).inserted }
         guard !new.isEmpty else { return 0 }
-        let planner = planner()
-        for draft in new {
+        insert(new, in: planner(), after: order, asOf: now)
+        return new.count
+    }
+
+    private func insert(_ drafts: [MealIdeaDraft], in planner: SharedMealPlanner, after last: Double, asOf now: Date) {
+        var order = last
+        for draft in drafts {
             order += 1
             let idea = SharedMealIdea(title: MealText.trimmed(draft.title) ?? "", planner: planner, asOf: now)
             idea.category = MealText.trimmed(draft.category) ?? ""
@@ -220,7 +326,6 @@ struct MealDesk {
             idea.sortOrder = order
             keepID(of: idea)
         }
-        return new.count
     }
 
     /// A row is known by its URI, which would otherwise change on save.
@@ -228,9 +333,13 @@ struct MealDesk {
         try? context.obtainPermanentIDs(for: [object])
     }
 
-    /// Everything there still is, by URI.
-    private func objects<Object: NSManagedObject>(_ request: NSFetchRequest<Object>) -> [String: Object] {
-        let alive = ((try? context.fetch(request)) ?? []).filter { !$0.isGone }
+    /// Everything on screen there still is, by URI. Not what's in a plan of
+    /// this person's own that the household leaves out: an idea they had there
+    /// was never added to the shared one, and a slot they'd filled couldn't be
+    /// marked.
+    private func objects<Object: MealPlanPart>(_ request: NSFetchRequest<Object>) -> [String: Object] {
+        let household = MealHousehold(in: context, container: container)
+        let alive = ((try? context.fetch(request)) ?? []).filter { !$0.isGone && household.shows($0.planner) }
         return Dictionary(alive.map { ($0.uri, $0) }, uniquingKeysWith: { first, _ in first })
     }
 

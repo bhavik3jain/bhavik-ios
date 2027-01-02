@@ -25,6 +25,10 @@ public struct CloudSyncEvent: Sendable, Equatable {
     public var endDate: Date?
     public var succeeded: Bool
     public var errorDescription: String?
+    /// The whole error, when it means the store can't sync until it's been
+    /// rebuilt (`StuckSharedStore`); nil for any other failure. Decided here
+    /// because the sentence above says only "CKErrorDomain error 2".
+    public var stuckStoreError: String?
 
     public init(
         id: UUID = UUID(),
@@ -33,7 +37,8 @@ public struct CloudSyncEvent: Sendable, Equatable {
         startDate: Date,
         endDate: Date? = nil,
         succeeded: Bool = false,
-        errorDescription: String? = nil
+        errorDescription: String? = nil,
+        stuckStoreError: String? = nil
     ) {
         self.id = id
         self.storeIdentifier = storeIdentifier
@@ -42,6 +47,7 @@ public struct CloudSyncEvent: Sendable, Equatable {
         self.endDate = endDate
         self.succeeded = succeeded
         self.errorDescription = errorDescription
+        self.stuckStoreError = stuckStoreError
     }
 
     init(_ event: NSPersistentCloudKitContainer.Event) {
@@ -58,7 +64,10 @@ public struct CloudSyncEvent: Sendable, Equatable {
             startDate: event.startDate,
             endDate: event.endDate,
             succeeded: event.succeeded,
-            errorDescription: event.error?.localizedDescription
+            errorDescription: event.error?.localizedDescription,
+            stuckStoreError: event.error.flatMap {
+                StuckSharedStore.isCause(of: $0) ? ShareAcceptFailure($0).technical : nil
+            }
         )
     }
 }
@@ -155,6 +164,12 @@ public struct CloudSyncLedger: Sendable, Equatable {
         scope.contains { identifier in
             stores[identifier]?.lastImportEndedAt.map { $0 > date } ?? false
         }
+    }
+
+    /// Whether an import in `store` finished *well* after `date`: for an
+    /// invitation, where a failed download is no download.
+    public func importSucceeded(after date: Date, in store: String) -> Bool {
+        stores[store]?.lastImportAt.map { $0 > date } ?? false
     }
 
     /// Whether an export in `scope` finished, well or not, after `date`.

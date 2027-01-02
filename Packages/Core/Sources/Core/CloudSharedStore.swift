@@ -84,6 +84,11 @@ public enum CloudSharedStore {
 
         container.persistentStoreDescriptions = [privateDescription, sharedDescription]
 
+        // The one moment a store can be replaced: nothing has opened it yet.
+        if !inMemory, let sharedURL = sharedDescription.url {
+            SharedStoreRepairs.repairIfDue(name, storeAt: sharedURL)
+        }
+
         // Before loading, not after: mirroring starts the moment a store loads,
         // and a first import that finished before anyone subscribed would
         // never be seen — leaving the legacy importers waiting on it for their
@@ -119,5 +124,13 @@ public extension NSPersistentCloudKitContainer {
             ?? persistentStoreDescriptions.first
         guard let url = description?.url else { return nil }
         return persistentStoreCoordinator.persistentStore(for: url)
+    }
+
+    /// The store backed by the shared CloudKit database, holding what other
+    /// people share with this person. nil for an in-memory container.
+    var sharedPersistentStore: NSPersistentStore? {
+        persistentStoreDescriptions
+            .first { $0.cloudKitContainerOptions?.databaseScope == .shared }?.url
+            .flatMap { persistentStoreCoordinator.persistentStore(for: $0) }
     }
 }

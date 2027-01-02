@@ -121,10 +121,11 @@ struct BhavikApp: App {
             // `-InMemoryStores YES` (see `InMemoryStoresLaunch`), and
             // `-FinanceAdvisorProbe YES`, whose seeded household lives in the
             // in-memory Finance store for the same reason as the Trips probe's.
+            // `-MealAdvisorProbe YES` seeds the in-memory Meals store likewise.
             // `-ShareProbe YES` shares cars of its own in a store of its own
             // against iCloud Development, and must never open the real ones.
             if CloudKitSchemaInitializer.isRequested || TripAdvisorProbe.isRequested
-                || FinanceAdvisorProbe.isRequested || InMemoryStoresLaunch.isRequested || ShareProbe.isRequested {
+                || FinanceAdvisorProbe.isRequested || MealAdvisorProbe.isRequested || InMemoryStoresLaunch.isRequested || ShareProbe.isRequested {
                 let scratch = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
                 container = try ModelContainer(for: schema, configurations: [scratch])
                 // Same reasoning, for Trips' and Fuel's Core Data stores: a
@@ -198,6 +199,9 @@ struct BhavikApp: App {
                 if FinanceAdvisorProbe.isRequested {
                     FinanceAdvisorProbe.start(context: financeContainer.viewContext, container: financeContainer)
                 }
+                if MealAdvisorProbe.isRequested {
+                    MealAdvisorProbe.start(context: mealsContainer.viewContext, container: mealsContainer)
+                }
                 if ShareProbe.isRequested {
                     ShareProbe.start(containerID: Self.cloudContainerID, monitor: syncMonitor)
                 }
@@ -260,9 +264,9 @@ struct BhavikApp: App {
             // Trip entity is named "SharedTrip", not "Trip" — see
             // TripModel.swift), so an incoming share invitation for a Trip
             // routes to this container.
-            ShareAcceptRouter.shared.register(recordTypePrefix: "CD_SharedTrip", container: tripContainer)
+            Self.acceptShares(of: "CD_SharedTrip", into: tripContainer, for: .trips)
             // Trips' second share root: the list of trip ideas.
-            ShareAcceptRouter.shared.register(recordTypePrefix: "CD_SharedTripWishList", container: tripContainer)
+            Self.acceptShares(of: "CD_SharedTripWishList", into: tripContainer, for: .trips)
 
             fuelContainer = CloudSharedStore.makeContainer(
                 name: "FuelStore",
@@ -272,7 +276,7 @@ struct BhavikApp: App {
             // "CD_SharedVehicle" — same "CD_" + entity name convention, for
             // Fuel's CKShare root (FuelModel's Vehicle entity is named
             // "SharedVehicle", not "Vehicle" — see FuelModel.swift).
-            ShareAcceptRouter.shared.register(recordTypePrefix: "CD_SharedVehicle", container: fuelContainer)
+            Self.acceptShares(of: "CD_SharedVehicle", into: fuelContainer, for: .fuel)
 
             exploreContainer = CloudSharedStore.makeContainer(
                 name: "ExploreStore",
@@ -282,7 +286,7 @@ struct BhavikApp: App {
             // "CD_SharedGuide" — same "CD_" + entity name convention, for
             // Explore's CKShare root (GuideModel's Guide entity is named
             // "SharedGuide", not "Guide" — see GuideModel.swift).
-            ShareAcceptRouter.shared.register(recordTypePrefix: "CD_SharedGuide", container: exploreContainer)
+            Self.acceptShares(of: "CD_SharedGuide", into: exploreContainer, for: .explore)
 
             pointsContainer = CloudSharedStore.makeContainer(
                 name: "PointsStore",
@@ -293,7 +297,7 @@ struct BhavikApp: App {
             // convention, for Points' CKShare root (a household, so every
             // owner, account and entry under it shares with it — see
             // PointsModel.swift).
-            ShareAcceptRouter.shared.register(recordTypePrefix: "CD_SharedPointsHousehold", container: pointsContainer)
+            Self.acceptShares(of: "CD_SharedPointsHousehold", into: pointsContainer, for: .points)
 
             financeContainer = CloudSharedStore.makeContainer(
                 name: "FinanceStore",
@@ -304,7 +308,7 @@ struct BhavikApp: App {
             // convention, for Finance's CKShare root (a household, so every
             // owner, account and month under it shares with it — see
             // FinanceModel.swift).
-            ShareAcceptRouter.shared.register(recordTypePrefix: "CD_SharedFinanceHousehold", container: financeContainer)
+            Self.acceptShares(of: "CD_SharedFinanceHousehold", into: financeContainer, for: .finance)
 
             tvListContainer = CloudSharedStore.makeContainer(
                 name: "TVListStore",
@@ -314,7 +318,7 @@ struct BhavikApp: App {
             // "CD_SharedWatchList" — same "CD_" + entity name convention, for
             // TV's CKShare root (one list, so every title on it shares with it
             // — see TVListModel.swift).
-            ShareAcceptRouter.shared.register(recordTypePrefix: "CD_SharedWatchList", container: tvListContainer)
+            Self.acceptShares(of: "CD_SharedWatchList", into: tvListContainer, for: .tv)
 
             recipesContainer = CloudSharedStore.makeContainer(
                 name: "RecipeStore",
@@ -324,7 +328,7 @@ struct BhavikApp: App {
             // "CD_SharedCookbook" — same "CD_" + entity name convention, for
             // Recipes' CKShare root (the cookbook, so every recipe, way and
             // cook under it shares with it — see RecipeModel.swift).
-            ShareAcceptRouter.shared.register(recordTypePrefix: "CD_SharedCookbook", container: recipesContainer)
+            Self.acceptShares(of: "CD_SharedCookbook", into: recipesContainer, for: .recipes)
 
             todoContainer = CloudSharedStore.makeContainer(
                 name: "TodoStore",
@@ -334,7 +338,7 @@ struct BhavikApp: App {
             // "CD_SharedTodoList" — same "CD_" + entity name convention, for
             // To-Do's CKShare root (the list, so every to-do in it, the week
             // and At Some Point alike, shares with it — see TodoModel.swift).
-            ShareAcceptRouter.shared.register(recordTypePrefix: "CD_SharedTodoList", container: todoContainer)
+            Self.acceptShares(of: "CD_SharedTodoList", into: todoContainer, for: .todo)
 
             mealsContainer = CloudSharedStore.makeContainer(
                 name: "MealStore",
@@ -344,7 +348,7 @@ struct BhavikApp: App {
             // "CD_SharedMealPlanner" — same "CD_" + entity name convention, for
             // Meals' CKShare root (the planner, so every week, person and idea
             // under it shares with it — see MealModel.swift).
-            ShareAcceptRouter.shared.register(recordTypePrefix: "CD_SharedMealPlanner", container: mealsContainer)
+            Self.acceptShares(of: "CD_SharedMealPlanner", into: mealsContainer, for: .meals)
 
             fantasyContainer = CloudSharedStore.makeContainer(
                 name: "FantasyStore",
@@ -354,7 +358,7 @@ struct BhavikApp: App {
             // "CD_SharedFantasyLeague" — same "CD_" + entity name convention,
             // for Fantasy's CKShare root (the league, so every season and
             // manager in it shares with it — see FantasyModel.swift).
-            ShareAcceptRouter.shared.register(recordTypePrefix: "CD_SharedFantasyLeague", container: fantasyContainer)
+            Self.acceptShares(of: "CD_SharedFantasyLeague", into: fantasyContainer, for: .fantasy)
 
             for container in [
                 tripContainer, fuelContainer, exploreContainer, pointsContainer, financeContainer, tvListContainer, recipesContainer,
@@ -362,6 +366,10 @@ struct BhavikApp: App {
             ] {
                 syncMonitor.track(container)
             }
+            // After every registration and every `track` above: it listens to
+            // their shared stores, and accepts any invitation that had to wait
+            // for one to be rebuilt (Core's SharedStoreRepairs).
+            ShareAcceptRouter.shared.start(monitor: syncMonitor)
             #if DEBUG
             CloudSyncRefreshProbe.scheduleIfRequested(syncMonitor)
             #if os(macOS)
@@ -386,6 +394,17 @@ struct BhavikApp: App {
         } catch {
             fatalError("Failed to create ModelContainer: \(error)")
         }
+    }
+
+    /// Registers a tracker's share root with the router that accepts
+    /// invitations, along with the tracker's name for what it then says.
+    private static func acceptShares(of recordType: String, into container: NSPersistentCloudKitContainer, for module: SelectedModule) {
+        ShareAcceptRouter.shared.register(
+            recordTypePrefix: recordType,
+            container: container,
+            moduleID: module.rawValue,
+            moduleName: module.accent.name
+        )
     }
 
     /// Local notifications when someone this user shares with changes
@@ -471,6 +490,9 @@ struct BhavikApp: App {
                 } else if FinanceAdvisorProbe.isRequested {
                     Text("Finance advisor probe running: the report goes to the console.")
                         .padding()
+                } else if MealAdvisorProbe.isRequested {
+                    Text("Meals advisor probe running: the report goes to the console.")
+                        .padding()
                 } else if ShareProbe.isRequested {
                     Text("Share probe running: the report goes to the console.")
                         .padding()
@@ -497,6 +519,7 @@ struct BhavikApp: App {
             // branch: an environment value nobody set reads its default, and
             // the report-ready tap must be heard whatever the window shows.
             .modifier(FinanceAppEnvironment())
+            .modifier(MealsAppEnvironment())
         }
         .providingStores(of: self)
         // Launch and every return to the foreground: the moments a rename,
@@ -508,7 +531,7 @@ struct BhavikApp: App {
             // The probe runs on made-up data and must leave the account's
             // real subscriptions alone.
             if TripAdvisorProbe.isRequested || FinanceAdvisorProbe.isRequested || InMemoryStoresLaunch.isRequested
-                || ShareProbe.isRequested { return }
+                || MealAdvisorProbe.isRequested || ShareProbe.isRequested { return }
             #endif
             SharedChangeServerAlerts.shared.sync()
         }
@@ -538,6 +561,7 @@ struct BhavikApp: App {
                 .modifier(TripAdvisorStub())
                 #endif
                 .modifier(FinanceAppEnvironment())
+                .modifier(MealsAppEnvironment())
         }
         .providingStores(of: self)
 

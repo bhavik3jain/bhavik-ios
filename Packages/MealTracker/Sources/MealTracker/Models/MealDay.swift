@@ -68,22 +68,41 @@ public struct MealDay: Hashable, Comparable, Sendable {
     }
 
     public func adding(days: Int) -> MealDay {
-        MealDay(noonUTC.addingTimeInterval(TimeInterval(days) * 86_400), timeZone: .gmt)
+        MealDay(number: number + days)
     }
 
     /// How many days later `other` is; negative for one before.
     public func days(until other: MealDay) -> Int {
-        Int((other.noonUTC.timeIntervalSince(noonUTC) / 86_400).rounded())
+        other.number - number
     }
 
     /// 1 for Sunday to 7 for Saturday, as `Calendar.firstWeekday` counts.
-    public var weekday: Int { Self.gregorian(.gmt).component(.weekday, from: noonUTC) }
+    public var weekday: Int { ((number + 3) % 7 + 7) % 7 + 1 }
+
+    /// Days since 1 March of year 0, by counting years from March, so that
+    /// 29 February comes last. Arithmetic and not a `Calendar`, which is slow
+    /// to ask: a week's suggestions compare every dish with every meal, and
+    /// with three years of them the app froze for seven seconds.
+    private var number: Int {
+        let year = month > 2 ? year : year - 1
+        return 365 * year + year / 4 - year / 100 + year / 400 + (153 * ((month + 9) % 12) + 2) / 5 + day - 1
+    }
+
+    private init(number: Int) {
+        let era = (number >= 0 ? number : number - 146_096) / 146_097
+        let dayOfEra = number - era * 146_097
+        let yearOfEra = (dayOfEra - dayOfEra / 1_460 + dayOfEra / 36_524 - dayOfEra / 146_096) / 365
+        let dayOfYear = dayOfEra - (365 * yearOfEra + yearOfEra / 4 - yearOfEra / 100)
+        let fromMarch = (5 * dayOfYear + 2) / 153
+        let month = fromMarch < 10 ? fromMarch + 3 : fromMarch - 9
+        self.init(year: era * 400 + yearOfEra + (month <= 2 ? 1 : 0), month: month, day: dayOfYear - (153 * fromMarch + 2) / 5 + 1)
+    }
 
     public static func < (lhs: MealDay, rhs: MealDay) -> Bool {
         (lhs.year, lhs.month, lhs.day) < (rhs.year, rhs.month, rhs.day)
     }
 
-    /// Days are counted in UTC, where every one is 24 hours long.
+    /// For asking a calendar about the day itself; in UTC every day has a noon.
     private var noonUTC: Date {
         Self.gregorian(.gmt).date(from: DateComponents(year: year, month: month, day: day, hour: 12)) ?? .distantPast
     }

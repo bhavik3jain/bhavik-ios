@@ -7,6 +7,8 @@ struct WeekScreen: View {
     @Environment(\.managedObjectContext) private var context
     @Environment(\.mealsPersistentContainer) private var container
     @Environment(\.moduleLayout) private var layout
+    @Environment(\.mealAdvisor) private var advisor
+    @Environment(\.mealAdvisorEnabled) private var isAdvisorEnabled
 
     private var fetch = MealFetch()
 
@@ -15,7 +17,9 @@ struct WeekScreen: View {
     /// app is open gives way to the next.
     @State private var paged: MealWeek?
     @State private var hasScrolled = false
-    @State private var showsPeople = false
+    @State private var showsHousehold = false
+    /// The week being suggested for.
+    @State private var suggesting: MealWeek?
 
     private var currentWeek: MealWeek { MealWeek(containing: today) }
     private var week: MealWeek { paged ?? currentWeek }
@@ -30,14 +34,21 @@ struct WeekScreen: View {
 
     var body: some View {
         let shelf = fetch.shelf
+        let openSlots = openSlots(shelf)
         NavigationStack {
             ScrollViewReader { proxy in
                 Group {
                     if layout == .sidebar {
                         MealWeekContent(week: week, today: today, shelf: shelf)
+                            .safeAreaInset(edge: .top, spacing: 0) { MealHouseholdNoticeView(household: shelf.household) }
                     } else {
                         MealWeekContent(week: week, today: today, shelf: shelf)
-                            .safeAreaInset(edge: .top, spacing: 0) { weekBar }
+                            .safeAreaInset(edge: .top, spacing: 0) {
+                                VStack(spacing: 0) {
+                                    weekBar(suggestsFor: openSlots)
+                                    MealHouseholdNoticeView(household: shelf.household)
+                                }
+                            }
                     }
                 }
                 .onAppear {
@@ -56,36 +67,84 @@ struct WeekScreen: View {
             .toolbar {
                 if layout == .sidebar {
                     ToolbarItemGroup(placement: .primaryAction) { pagers }
+                    if openSlots > 0 {
+                        ToolbarItem(placement: .primaryAction) {
+                            suggestButton.labelStyle(.titleAndIcon)
+                        }
+                    }
                 }
-                ToolbarItem(placement: .primaryAction) { menu(shelf) }
+                ToolbarItem(placement: .primaryAction) { menu(shelf, openSlots: openSlots) }
             }
         }
-        .sheet(isPresented: $showsPeople) { MealPeopleView(today: today) }
+        .mealHousehold(isPresented: $showsHousehold, today: today)
+        .sheet(item: $suggesting) { MealSuggestionsSheet(week: $0, today: today) }
         .keepsCurrent($today)
+        .debugOpensFirstItem { showsHousehold = true }
+        #if DEBUG
+        .task {
+            // `-MealOpenSuggestions this` (or `next`) opens Suggest Meals once
+            // the seed is in: the way to its Mac layout from a script.
+            guard let which = UserDefaults.standard.string(forKey: "MealOpenSuggestions") else { return }
+            try? await Task.sleep(for: .seconds(2))
+            if which == "next" { page(to: currentWeek.next) }
+            suggesting = week
+        }
+        #endif
     }
 
-    private func menu(_ shelf: MealShelf) -> some View {
+    // MARK: - Suggesting
+
+    /// How many lunches and dinners are left to plan in a week that isn't
+    /// over; none for someone who can't add any.
+    private func openSlots(_ shelf: MealShelf) -> Int {
+        guard shelf.canAdd, week >= currentWeek else { return 0 }
+        return MealSuggestionEngine.openSlots(in: week, meals: shelf.meals, roster: shelf.roster, today: today).count
+    }
+
+    private var suggestButton: some View {
+        Button("Suggest Meals", systemImage: advisor.availability(isEnabled: isAdvisorEnabled).symbolName) { suggesting = week }
+            .help("Suggest meals for what's still open this week")
+    }
+
+    private func menu(_ shelf: MealShelf, openSlots: Int) -> some View {
         Menu {
+            if week >= currentWeek, shelf.canAdd {
+                suggestButton.disabled(openSlots == 0)
+            }
             // Not over a week that's gone, which is what they ate.
-            if week >= currentWeek, shelf.canAdd(in: container) {
+            if week >= currentWeek, shelf.canAdd {
                 Button(week == currentWeek ? "Copy Last Week" : "Copy the Week Before", systemImage: "doc.on.doc") {
                     withAnimation { MealDesk(context: context, container: container).copyWeek(into: week, today: today) }
                 }
                 .disabled(MealCopy.plan(into: week, meals: shelf.meals, roster: shelf.roster, today: today).isEmpty)
             }
-            Button("People", systemImage: "person.2") { showsPeople = true }
-            Divider()
-            ShareMealsButton()
+            Button("Household", systemImage: "person.2") { showsHousehold = true }
         } label: {
             Label("More", systemImage: "ellipsis.circle")
         }
-        .help("Copy last week, people and sharing")
+        .help("Suggest meals, copy last week, and who you plan with")
     }
 
     // MARK: - Which week
 
     /// The phone's: under the title, where it stays put as the days scroll.
-    private var weekBar: some View {
+    private func weekBar(suggestsFor openSlots: Int) -> some View {
+        VStack(spacing: 8) {
+            weekPager
+            if openSlots > 0 {
+                suggestButton
+                    .font(.subheadline)
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.capsule)
+                    .accessibilityHint("\(counted(openSlots, "meal")) still to plan")
+            }
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 8)
+        .background(.bar)
+    }
+
+    private var weekPager: some View {
         HStack {
             pageButton("Previous Week", symbol: "chevron.left", to: week.previous)
             Spacer()
@@ -102,9 +161,6 @@ struct WeekScreen: View {
             Spacer()
             pageButton("Next Week", symbol: "chevron.right", to: week.next)
         }
-        .padding(.horizontal)
-        .padding(.vertical, 8)
-        .background(.bar)
     }
 
     @ViewBuilder

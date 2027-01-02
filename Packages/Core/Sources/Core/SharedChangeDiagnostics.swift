@@ -39,6 +39,11 @@ public struct SharedChangeLogEntry: Codable, Equatable, Sendable, Identifiable {
         case uploadSlow
         /// iCloud refused an upload.
         case uploadFailed
+        /// What became of someone's share link opened here.
+        case invitation
+        /// A tracker's shared store found unable to sync, or rebuilt — with
+        /// iCloud's own error, which no alert shows.
+        case sharedStorage
     }
 
     public let id: UUID
@@ -73,6 +78,8 @@ public struct SharedChangeLogEntry: Codable, Equatable, Sendable, Identifiable {
         case .unnamed: "Said \u{201C}Someone\u{201D}: \(detail)"
         case .uploadSlow: "Upload not finished \(detail) after a save — it goes when the app is next open"
         case .uploadFailed: "Upload to iCloud failed: \(detail)"
+        case .invitation: "Invitation: \(detail)"
+        case .sharedStorage: "Shared storage: \(detail)"
         }
     }
 }
@@ -199,6 +206,11 @@ public struct SharedChangeHealthFacts: Sendable, Equatable {
     /// How many of `serverAlertIDs` an owner's shares should have.
     public var expectedOwnedAlertCount: Int
     public var serverError: String?
+    /// Trackers whose shared store can't sync, and is rebuilt at the next
+    /// launch.
+    public var stuckModuleIDs: Set<String>
+    /// The same, where rebuilding it didn't help.
+    public var unrepairedModuleIDs: Set<String>
 
     public init(
         permission: Permission,
@@ -209,7 +221,9 @@ public struct SharedChangeHealthFacts: Sendable, Equatable {
         participatingModuleIDs: Set<String> = [],
         serverAlertIDs: Set<String>? = nil,
         expectedOwnedAlertCount: Int = 0,
-        serverError: String? = nil
+        serverError: String? = nil,
+        stuckModuleIDs: Set<String> = [],
+        unrepairedModuleIDs: Set<String> = []
     ) {
         self.permission = permission
         self.showsAlerts = showsAlerts
@@ -220,6 +234,8 @@ public struct SharedChangeHealthFacts: Sendable, Equatable {
         self.serverAlertIDs = serverAlertIDs
         self.expectedOwnedAlertCount = expectedOwnedAlertCount
         self.serverError = serverError
+        self.stuckModuleIDs = stuckModuleIDs
+        self.unrepairedModuleIDs = unrepairedModuleIDs
     }
 
     public var sharesAnything: Bool { !owningModuleIDs.isEmpty || !participatingModuleIDs.isEmpty }
@@ -250,6 +266,24 @@ public enum SharedChangeHealth {
     /// `moduleName` names a tracker by its ID.
     public static func problems(_ facts: SharedChangeHealthFacts, moduleName: (String) -> String = { $0 }) -> [SharedChangeProblem] {
         var problems: [SharedChangeProblem] = []
+        for module in facts.stuckModuleIDs.sorted() {
+            problems.append(SharedChangeProblem(
+                id: "stuck.\(module)",
+                title: "Shared storage for \(moduleName(module)) got stuck",
+                detail: "Nothing shared with you there is updating. Close Multitrack completely and open it again to fix it.",
+                fix: .none,
+                isBlocking: true
+            ))
+        }
+        for module in facts.unrepairedModuleIDs.sorted() {
+            problems.append(SharedChangeProblem(
+                id: "unrepaired.\(module)",
+                title: "Shared storage for \(moduleName(module)) is still stuck",
+                detail: "Rebuilding it didn't help, so nothing shared with you there is updating. The activity below has iCloud's error; Share Report includes it.",
+                fix: .none,
+                isBlocking: true
+            ))
+        }
         switch facts.permission {
         case .denied:
             problems.append(SharedChangeProblem(

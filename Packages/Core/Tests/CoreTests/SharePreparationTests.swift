@@ -14,9 +14,10 @@ private let timeout = ShareError.timedOut(after: .seconds(15))
 private func actions(
     _ events: [SharePreparationPlan.Event],
     cachedLink: Bool = false,
-    shareAnyway: Bool = false
+    shareAnyway: Bool = false,
+    someoneElses: Bool = false
 ) -> [SharePreparationPlan.Action] {
-    var plan = SharePreparationPlan(hasCachedLink: cachedLink, ignoresEarlierTries: shareAnyway)
+    var plan = SharePreparationPlan(hasCachedLink: cachedLink, ignoresEarlierTries: shareAnyway, isSomeoneElses: someoneElses)
     var chosen = [plan.start()]
     for event in events {
         chosen.append(plan.handle(event))
@@ -82,6 +83,22 @@ private func actions(
 @Test func shareAnywayStillOpensAShareTheLookupFinds() {
     #expect(actions([.lookedUp(.shared(hasLink: true, needsSave: false))], shareAnyway: true) == [.lookUp, .present])
     #expect(actions([.lookedUp(.failed(timeout))], shareAnyway: true) == [.lookUp, .fail(.lookupFailed(timeout))])
+}
+
+/// `share()` on something in the shared store made a zone of this person's
+/// own there, and the store never synced again (see `StuckSharedStore`).
+@Test func someoneElsesObjectIsNeverSharedWhateverTheLookupSays() {
+    let notShared = SharePreparationPlan.Event.lookedUp(.notShared(isSyncing: false))
+    #expect(actions([notShared], someoneElses: true) == [.lookUp, .fail(.sharedBySomeoneElse)])
+    #expect(actions([notShared], shareAnyway: true, someoneElses: true) == [.lookUp, .fail(.sharedBySomeoneElse)])
+    // An import under way may be bringing the share's details.
+    #expect(actions([
+        .lookedUp(.notShared(isSyncing: true)),
+        .syncSettled(timedOut: false),
+        .lookedUp(.shared(hasLink: true, needsSave: false)),
+    ], someoneElses: true) == [.lookUp, .waitForSync, .lookUp, .present])
+    #expect(!SharePreparationPlan.Failure.sharedBySomeoneElse.offersShareAnyway)
+    #expect(SharePreparationPlan.Failure.sharedBySomeoneElse.message().contains("still downloading"))
 }
 
 @Test func aCheckForEarlierTriesThatFailsMakesNothing() {
@@ -184,7 +201,7 @@ private func actions(
     var longest = 0
     func walk(_ plan: SharePreparationPlan, _ action: SharePreparationPlan.Action, depth: Int, creates: Int) {
         let creates = creates + (action == .create ? 1 : 0)
-        #expect(creates <= 1, "share() called twice")
+        #expect(creates <= (plan.isSomeoneElses ? 0 : 1), "share() called twice, or on someone else's")
         guard depth < 20 else {
             Issue.record("a path ran past 20 steps")
             return
@@ -203,9 +220,11 @@ private func actions(
     }
     for cached in [false, true] {
         for anyway in [false, true] {
-            var plan = SharePreparationPlan(hasCachedLink: cached, ignoresEarlierTries: anyway)
-            let first = plan.start()
-            walk(plan, first, depth: 0, creates: 0)
+            for someoneElses in [false, true] {
+                var plan = SharePreparationPlan(hasCachedLink: cached, ignoresEarlierTries: anyway, isSomeoneElses: someoneElses)
+                let first = plan.start()
+                walk(plan, first, depth: 0, creates: 0)
+            }
         }
     }
     #expect(paths > 1000)

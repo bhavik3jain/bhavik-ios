@@ -15,7 +15,7 @@ through TestFlight; also builds for the Mac.
 | Finance | Track net worth month by month — balances, cards, loans, gold and silver, spending and budgets — shared with a partner, live gold and silver prices, and an Export to Numbers on the Mac that fills the old Numbers sheet; every month (and every year) has a report, a web page built on the device that shares as .html or PDF, and on Apple Intelligence devices a written review of what went well, what to watch and what to try next, with one-tap fixes and "Ask about September"; tick a card's charges off against its statement, and verified rows come out filled on the sheet |
 | Recipes | Keep recipes the way you write them down: the note is kept word for word and shown by pan, pot and bowl, with amounts in bold and times as timers; cook from one by ticking off what to take out, then a line at a time, in large type with the screen kept on and timers that ring with the app closed; get reminded the evening before when something has to soak overnight; and share the whole cookbook with a partner |
 | To-Do | Plan the week a day at a time, with anything not done by its day showing as overdue under Today; keep undated to-dos in At Some Point and move them into a day (and back) when there's time; and share the whole list with a partner |
-| Meals | Plan lunch and dinner a week at a time, Sunday to Saturday, with something different for anyone who isn't having what everyone else is; keep a list of ideas (paste one in from Notes), see when each was last eaten, look back at earlier weeks, get a nudge on Saturday to plan the next one, and share it all |
+| Meals | Plan lunch and dinner a week at a time, Sunday to Saturday, with something different for anyone who isn't having what everyone else is; keep a list of ideas (paste one in from Notes), see when each was last eaten, look back at earlier weeks, have a week suggested from the last four and your ideas, get a nudge on Saturday to plan the next one, and share it all |
 | Fantasy | Run a fantasy football league's money: buy-ins, each week's winner and whether they've been paid, the champion's share, the end-of-season message, and all-time records — with years of it read out of a pasted note |
 
 Each tracker is its own local Swift package so the modules stay independent and can be developed —
@@ -145,6 +145,20 @@ again. The worst case is iCloud's own error with **Try Again**, never an endless
 logged: `log show --last 1h --predicate 'subsystem == "com.bhavikjain.trackers" AND category == "Sharing"'`.
 On the Mac, `scripts/cloudkit/init-schema.sh --share-probe` times a real share end to end against the
 Development environment on throwaway data, and cleans up after itself.
+
+**Opening a share link.** "Share Added" appears once what was shared has downloaded; until then the app says
+it's downloading, and after two minutes which side it's waiting on. Your own link is refused, since it's for
+the other person: accepting it stopped that tracker receiving anything shared. If a tracker's shared storage
+is already stuck that way, the app asks you to close it completely and open it again: that launch
+moves the shared store aside (never your own data, and with one backup kept), iCloud downloads what's shared
+with you again, and the link you opened is accepted by itself. iCloud's own error, for when that isn't
+enough, is under Settings → Notifications → Notification Status.
+
+**Sharing meals.** Meals are shared as a household: week menu → **Household**, where you name it, add the
+people you plan for and tap **Invite** (not before there's something in it). Whoever joins sees that
+household's weeks, people and ideas, and what they add goes there. A plan of their own is left out while
+they're in it; the app offers once to copy it in, and Household keeps the offer. Two people who each shared
+their plan with the other both write in the older one. **Leave Household** takes it off your devices only.
 
 **Trip ideas need every sharer on a current build.** An idea is an itinerary item whose `dayIndex`
 is `-1` — no new attribute, so no schema change — but builds from before ideas existed clamp any
@@ -295,6 +309,19 @@ Apple Intelligence → Trips** turns it off everywhere, and the setting syncs ac
 or on a device without Apple Intelligence, Review Plan is the plain plan check. The switch is hidden
 where the model can never run.
 
+## Suggested meals and Apple Intelligence in Meals
+
+**Suggest Meals** (on the Week screen and in its ••• menu) proposes something for every lunch and dinner still open in
+this week or a later one, from the four weeks before and the household's ideas: what's usually had on that day, nothing
+had or planned within five days or twice in a week, and some ideas not had lately. Each says why ("Had for dinner on 3 of
+the last 4 Fridays"). Keep, skip, swap or pick something else; nothing is saved until **Add to Week**, which skips a slot
+somebody has filled meanwhile.
+
+Swift works all of that out. On iOS 26 / macOS 26 with Apple Intelligence the on-device model chooses among those meals,
+adds a few words about each, and can take a wish ("lighter", "quick"). An answer that doesn't hold up is dropped for
+Swift's own. Nothing leaves the device. **Settings → Apple Intelligence → Meals** turns the model off (synced); the
+suggestions stay.
+
 ## Finance reports and Apple Intelligence in Finance
 
 Each Finance month has a **report**: a self-contained web page — net worth and its change, key
@@ -350,7 +377,12 @@ All debug-only, and inert unless passed (Product → Scheme → Edit Scheme → 
 | `-FinanceSeed YES` | Adds a sample household with accounts, cards, metals, budgets and twelve months — eleven finished with spending, the current one open — set up to trip most of the report's findings (does nothing if any household has data) |
 | `-RecipeSeed YES` | Adds twelve made-up recipes, one for each shape a note comes in, two with two ways of making them and three cooked lately (does nothing if any recipe exists) |
 | `-TodoSeed YES` | Adds fourteen made-up to-dos: two overdue, the rest over today, this week, next week and At Some Point (does nothing if any to-do exists) |
-| `-MealSeed YES` | Adds a made-up household of four, three past weeks, this one part-planned and about 25 ideas (does nothing if there's already a plan) |
+| `-MealSeed YES` | Adds a made-up household of four, four past weeks with habits for Suggest Meals to find, this one part-planned and about 25 ideas (does nothing if there's already a plan) |
+| `-MealSeedJoined YES` | With `-InMemoryStores YES -MealSeed YES`: that household is someone else's, joined by a person with a small plan of their own. Add `-MacOpenFirstItem YES` to open Household |
+| `-MealSeedSecondPlan YES` | With `-InMemoryStores YES -MealSeed YES`: adds a second plan of the same person's, to see it moved into the household |
+| `-MealAdvisorStub YES` | A made-up chooser in place of Apple Intelligence, for Suggest Meals |
+| `-MealAdvisorProbe YES` | Seeds in-memory meals and prints what Suggest Meals picks, the brief the model sees, the real on-device model's answer and what survived checking, with and without a wish; add `-MealAdvisorProbeQuit YES` to quit after |
+| `-MealOpenSuggestions this` | Opens Suggest Meals once Meals is open (`next` for next week) |
 | `-FantasySeed YES` | Adds a made-up league of ten with three finished seasons and one under way (does nothing if any season exists) |
 | `-FinanceAdvisorStub YES` | A made-up month reviewer in place of Apple Intelligence, for Finance's review and Ask on a simulator |
 | `-FinanceAdvisorProbe YES` | Seeds an in-memory household and prints Finance's month check, the brief the model sees, a streamed review from the real on-device model, Ask answers and the year in review, and writes both HTML reports to Caches; add `-FinanceAdvisorProbeQuit YES` to quit after |

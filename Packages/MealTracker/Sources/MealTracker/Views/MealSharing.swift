@@ -27,44 +27,71 @@ func canEdit(_ object: NSManagedObject?, in container: NSPersistentCloudKitConta
     return SharingStatusResolver.canEdit(object, in: container)
 }
 
-/// Whether to offer adding anything: not to someone whose only planner is one
-/// they may just look at. With no planner yet, or one of their own as well,
-/// there's somewhere to put it.
-@MainActor
-func canAdd(to planners: some Collection<SharedMealPlanner>, in container: NSPersistentCloudKitContainer?) -> Bool {
-    planners.isEmpty || planners.contains { !$0.isGone && canEdit($0, in: container) }
-}
+extension MealHousehold {
+    /// Everyone in `planner`'s share, from the copy `SharingStatusCache`
+    /// holds. Empty until it's been looked up, and when it isn't shared.
+    func members(of planner: SharedMealPlanner, in container: NSPersistentCloudKitContainer?) -> [MealMember] {
+        guard let container, container.cloudKitContainerIdentifier != nil else { return [] }
+        // Starts the lookup, and redraws the view when it lands.
+        _ = SharingStatusResolver.badgeStatus(for: planner, in: container)
+        return SharingStatusCache.shared.cachedShare(for: planner.objectID).map(MealMember.all) ?? []
+    }
 
-/// Opens the system sharing UI for this person's own planner — creating (and
-/// saving) it first if nothing has been added yet, since a CKShare needs a
-/// saved record to hang off. Deliberately not the planner new meals go into,
-/// which after accepting someone's share is theirs — see
-/// `MealPlannerResolver.own`.
-struct ShareMealsButton: View {
-    @Environment(\.managedObjectContext) private var context
-    @Environment(\.mealsPersistentContainer) private var container
-    @Environment(\.presentShareSheet) private var presentShareSheet
-
-    var body: some View {
-        Button {
-            guard let container else { return }
-            let planner = MealPlannerResolver.own(in: context, container: container)
-            try? context.saveIfNeeded()
-            presentShareSheet(ShareSheetRequest(object: planner, container: container))
-        } label: {
-            Label("Share Meals", systemImage: "person.crop.circle.badge.plus")
-        }
-        .disabled(container == nil)
-        .help(MealSharingNote.explanation)
+    func title(of planner: SharedMealPlanner, in container: NSPersistentCloudKitContainer?) -> MealHouseholdTitle {
+        let isTheirs = isTheirs(planner)
+        let owner = isTheirs ? members(of: planner, in: container).first(where: \.isOwner)?.name : nil
+        return MealHouseholdTitle(planner.name, isTheirs: isTheirs, owner: owner)
     }
 }
 
-/// Who else can see all this, and what sharing hands over: the whole plan,
-/// not the one week it was tapped on.
-struct MealSharingNote: View {
-    static let explanation = "Sharing shares the whole plan: every week, the people and the ideas."
+extension CloudSyncMonitor {
+    /// Whether something may be on its way down. Not a sync that has run for
+    /// five minutes, which is stuck (`SharePreparationPlan` has the same rule).
+    func isDownloading(_ container: NSPersistentCloudKitContainer?, asOf now: Date = .now) -> Bool {
+        guard let container, let since = syncingSince(container.cloudKitStoreIdentifiers) else { return false }
+        return now.timeIntervalSince(since) < 300
+    }
+}
 
-    let planners: [SharedMealPlanner]
+extension View {
+    /// The Household screen, and the sharing sheet when Invite is tapped
+    /// there: only once the screen has gone, since a sheet can't be put up
+    /// from under another one and Invite did nothing.
+    func mealHousehold(isPresented: Binding<Bool>, today: MealDay) -> some View {
+        modifier(HouseholdPresenter(isPresented: isPresented, today: today))
+    }
+}
+
+private struct HouseholdPresenter: ViewModifier {
+    @Binding var isPresented: Bool
+    let today: MealDay
+
+    @Environment(\.mealsPersistentContainer) private var container
+    @Environment(\.presentShareSheet) private var presentShareSheet
+    @State private var inviting: SharedMealPlanner?
+
+    func body(content: Content) -> some View {
+        content.sheet(isPresented: $isPresented, onDismiss: invite) {
+            MealHouseholdView(today: today) { planner in
+                inviting = planner
+                isPresented = false
+            }
+        }
+    }
+
+    private func invite() {
+        guard let planner = inviting, let container else { return }
+        inviting = nil
+        guard !planner.isGone else { return }
+        presentShareSheet(ShareSheetRequest(object: planner, container: container))
+    }
+}
+
+/// Under the week: who else can see all this, and where new meals go.
+struct MealSharingNote: View {
+    static let explanation = "Inviting someone shares the whole plan: every week, the people and the ideas."
+
+    let household: MealHousehold
     @Environment(\.mealsPersistentContainer) private var container
 
     var body: some View {
@@ -72,7 +99,11 @@ struct MealSharingNote: View {
             ForEach(Array(labels.enumerated()), id: \.offset) { _, label in
                 Label(label, systemImage: "person.2.fill")
             }
-            Text(Self.explanation)
+            if let home = household.home, household.isTheirs(home) {
+                Text("New meals go in \(household.title(of: home, in: container).text), for everyone in it.")
+            } else {
+                Text(Self.explanation)
+            }
         }
         .font(.footnote)
         .foregroundStyle(.secondary)
@@ -80,7 +111,83 @@ struct MealSharingNote: View {
 
     private var labels: [String] {
         guard let container else { return [] }
-        return planners.filter { !$0.isGone }
-            .compactMap { SharingStatusResolver.badgeStatus(for: $0, in: container).mealPlannerBadgeLabel }
+        return household.visible.compactMap { SharingStatusResolver.badgeStatus(for: $0, in: container).mealPlannerBadgeLabel }
+    }
+}
+
+/// Above the days, where it's seen without scrolling: nothing has arrived
+/// yet, or there's a plan of their own to bring in. The offer is made once for
+/// each household; after that it's on the Household screen.
+struct MealHouseholdNoticeView: View {
+    let household: MealHousehold
+
+    @Environment(\.managedObjectContext) private var context
+    @Environment(\.mealsPersistentContainer) private var container
+    @Environment(CloudSyncMonitor.self) private var monitor: CloudSyncMonitor?
+    /// The household the offer was last taken or turned down for. On this
+    /// device only: a synced note of it would be an upload.
+    @AppStorage("meals.bringInAnswered") private var answered = ""
+
+    var body: some View {
+        let isDownloading = monitor?.isDownloading(container) ?? false
+        let notice = MealHouseholdNotice.current(
+            household: (household.waitingOn ?? household.main).map { household.title(of: $0, in: container).text },
+            choice: household.choice,
+            isDownloading: isDownloading,
+            bringIn: isAnswered ? nil : household.bringIn,
+            isAnswered: isAnswered
+        )
+        if let notice {
+            VStack(alignment: .leading, spacing: 8) {
+                switch notice {
+                case .waiting(let title, let message):
+                    words(title, message, symbol: "icloud.and.arrow.down")
+                case .offer(let title, let message):
+                    words(title, message, symbol: "person.2.fill")
+                    HStack(spacing: 12) {
+                        Button("Bring Them In") {
+                            withAnimation {
+                                if MealDesk(context: context, container: container).bringInOtherPlans() != nil { answer() }
+                            }
+                        }
+                        .primaryActionStyle(tint: MealTrackerModule.accent.color)
+                        // What's arriving may be the same meals.
+                        .disabled(isDownloading)
+                        Button("Not Now") { withAnimation { answer() } }
+                            .buttonStyle(.borderless)
+                    }
+                }
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(MealTrackerModule.accent.color.opacity(0.12), in: .rect(cornerRadius: 14, style: .continuous))
+            .padding(.horizontal)
+            .padding(.vertical, 8)
+            .readableWidthInSidebar(1000)
+            .background(.bar)
+        }
+    }
+
+    private var isAnswered: Bool { household.choice.home == answered }
+    private func answer() { answered = household.choice.home ?? "" }
+
+    private func words(_ title: String, _ message: String, symbol: String) -> some View {
+        Label {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.subheadline)
+                    .fontWeight(.semibold)
+                // No vertical `fixedSize`: on the Mac the window then took its
+                // height from this text at its narrowest, and everything in
+                // it, sidebar and all, went up under the toolbar.
+                Text(message)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        } icon: {
+            Image(systemName: symbol)
+                .foregroundStyle(MealTrackerModule.accent.color)
+        }
+        .accessibilityElement(children: .combine)
     }
 }
